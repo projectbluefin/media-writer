@@ -1,6 +1,8 @@
 {
   "name": "tunaos-iso-builder",
   "compatibility_date": "2026-07-01",
-  "assets": { "directory": "./public", "html_handling": "auto-trailing-slash" },
-  "routes": [{ "pattern": "projectbluefin.io", "custom_domain": true }]
+  "assets": { "directory": "./public", "html_handling": "auto-trailing-slash" }
+  // No custom domain route on purpose: projectbluefin.io serves the Bluefin
+  // website, so a deploy must not claim it. Add a "routes" entry here once an
+  // owned host is chosen (see #186).
 }
