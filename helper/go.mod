@@ -7,7 +7,7 @@ go 1.27.4
 // built from this exact pin by `go run ./cmd/build-engine` (see README.md).
 // safedrives lives in ../iso-builder/safedrives, shared with the native/ app.
 require (
-	github.com/tuna-os/iso-builder/safedrives v0.0.0-20261205004738-7815a49ab3c8
+	github.com/tuna-os/iso-builder/safedrives v0.0.0-20261205041435-14e47fd79f2b
 	github.com/tuna-os/tacklebox v0.1.2-0.20261129044052-f38e8e43f972
 	golang.org/x/sys v0.50.0
 	howett.net/plist v1.0.1
