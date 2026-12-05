@@ -31,7 +31,7 @@ import sys
 
 SCHEMA = "BrowserIsoQualificationReceipt/v1"
 QUALIFICATION = "browser-qualified"
-PRODUCER_REPOSITORY = "tuna-os/media-writer"
+PRODUCER_REPOSITORY = "projectbluefin/media-writer"
 WORKFLOW_PATH = ".github/workflows/iso-builder-ci.yml"
 MAIN_REF = "refs/heads/main"
 HARNESS_REPOSITORY = "tuna-os/tunaOS"

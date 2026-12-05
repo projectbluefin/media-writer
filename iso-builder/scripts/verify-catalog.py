@@ -69,10 +69,10 @@ DESKTOP_IDS = {"gnome", "kde", "cosmic", "niri", "xfce"}
 
 
 RECEIPT_SCHEMA = "BrowserIsoQualificationReceipt/v1"
-# Receipts produced before the move to the tuna-os/media-writer monorepo stay
+# Receipts produced before the move to the projectbluefin/media-writer monorepo stay
 # valid: they were attested by tuna-os/iso-builder's ci.yml.
 RECEIPT_PRODUCERS = (
-    {"repository": "tuna-os/media-writer", "workflow": ".github/workflows/iso-builder-ci.yml",
+    {"repository": "projectbluefin/media-writer", "workflow": ".github/workflows/iso-builder-ci.yml",
      "ref": "refs/heads/main"},
     {"repository": "tuna-os/iso-builder", "workflow": ".github/workflows/ci.yml",
      "ref": "refs/heads/main"},

@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 
-REPOSITORY = 'tuna-os/media-writer'
+REPOSITORY = 'projectbluefin/media-writer'
 # Paths are relative to the checkout root (--root); this tree is one directory of it.
 PROJECT = 'iso-builder'
 SERVED = f'{PROJECT}/app/public'

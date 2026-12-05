@@ -21,7 +21,7 @@ def test_no_prebuilt_iso_is_ever_linked(tmp_path, monkeypatch):
 def release(tag, assets, draft=False, prerelease=False, repo="media-writer"):
     return {"tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": [
         {"name": name, "size": 1, "state": "uploaded",
-         "browser_download_url": f"https://github.com/tuna-os/{repo}/releases/download/{tag}/{name}"}
+         "browser_download_url": f"https://github.com/{'tuna-os' if repo == 'iso-builder' else 'projectbluefin'}/{repo}/releases/download/{tag}/{name}"}
         for name in assets]}
 
 

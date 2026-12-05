@@ -223,6 +223,7 @@ def test_refuses_any_ref_but_main(tmp_path, ref):
 
 @pytest.mark.parametrize("key,value", [
     ("GITHUB_REPOSITORY", "someone/media-writer"),
+    ("GITHUB_REPOSITORY", "tuna-os/media-writer"),
     ("GITHUB_REPOSITORY", "tuna-os/iso-builder"),
     ("GITHUB_WORKFLOW_REF", "projectbluefin/media-writer/.github/workflows/other.yml@refs/heads/main"),
     ("GITHUB_WORKFLOW_REF", "tuna-os/iso-builder/.github/workflows/ci.yml@refs/heads/main"),

@@ -82,7 +82,7 @@ def validate_scope(provenance, env):
     if provenance.get('kind') != 'candidate-producer-observations' or provenance.get('qualification') != 'not-assessed':
         raise ValueError('unqualified producer observations required')
     context = provenance.get('producerContext', {})
-    if context.get('repository') != 'tuna-os/media-writer' or context.get('job') != 'full-matrix':
+    if context.get('repository') != 'projectbluefin/media-writer' or context.get('job') != 'full-matrix':
         raise ValueError('unexpected producer context')
     for field, key in [('runId', 'GITHUB_RUN_ID'), ('runAttempt', 'GITHUB_RUN_ATTEMPT')]:
         value = context.get(field, '')
