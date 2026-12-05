@@ -35,7 +35,7 @@ downloads is the one CI built. The `deploy` job therefore ends with a
 
 The relay is also a hard dependency of every build: if `relay.tunaos.org` stops
 answering, the app loads fine and then fails at the first layer pull. Treat a
-healthy-looking `projectbluefin.io` as insufficient evidence on its own.
+healthy-looking app host as insufficient evidence on its own.
 
 ## Detect
 
@@ -49,13 +49,18 @@ User-visible symptoms, in the order they are usually reported:
 
 Checks, from cheapest to most expensive:
 
+`<app-host>` below is the app's production host. None exists yet: no custom
+domain is attached until #186 picks an owned host. Do not substitute
+`projectbluefin.io`; that is the Bluefin website, so checks 1 and 2 against it
+report on the website, not this app.
+
 ```sh
 # 1. App is served and references the engine.
-curl -sS -o /tmp/idx -w '%{http_code}\n' https://projectbluefin.io/
+curl -sS -o /tmp/idx -w '%{http_code}\n' https://<app-host>/
 grep -c tbox.wasm /tmp/idx                    # expect >= 1
 
 # 2. The engine the browser would download.
-curl -sSI https://projectbluefin.io/tbox.wasm | grep -i '^content-length'
+curl -sSI https://<app-host>/tbox.wasm | grep -i '^content-length'
 
 # 3. Relay readiness — checks ghcr.io token issuance, not just the Worker.
 curl -sS https://relay.tunaos.org/healthz     # expect HTTP 200, {"status":"ok"}
@@ -145,7 +150,7 @@ fires on a push to `main`, so a roll-forward carries the full `wasm` + `e2e` wai
 - No external monitoring polls `/healthz`, so relay downtime between deploys is
   detected only by the weekly scheduled CI run (Mondays, 05:40 UTC) — and that
   run exercises the relay through a local copy of the app, so it would not catch
-  a broken `projectbluefin.io` at all.
+  a broken production app at all.
 - The `deploy` job deploys the app before the relay. If the relay step fails,
   production is left with a new app and an older relay — the ordering that breaks
   a change requiring both (for example a new org in the relay's allowlist).
