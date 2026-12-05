@@ -1,5 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "UNUSED: Renovate reads only the root renovate.json in this repository. This file is kept only so ports from tuna-os/media-writer do not hit delete/modify conflicts. Edit the root file instead.",
   "extends": [
     "config:recommended"
   ],
