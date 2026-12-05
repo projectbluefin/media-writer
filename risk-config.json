@@ -1,0 +1,26 @@
+{
+  "purpose": "Record existing boundaries for assessing changes; this file does not enforce them.",
+  "assessment": [
+    {
+      "risk": "Publishing a release",
+      "handling": "Obtain the owner's explicit approval for each publish request."
+    },
+    {
+      "risk": "Secrets, environments, signing keys or package visibility",
+      "handling": "Do not modify these resources."
+    },
+    {
+      "risk": "Bypassing checks or changing another agent's branch",
+      "handling": "Do not bypass checks, force-push or push to another agent's branch."
+    },
+    {
+      "risk": "Posting to another organization",
+      "handling": "Prepare a draft for the owner instead."
+    },
+    {
+      "risk": "Claims about test or screen evidence",
+      "handling": "Identify the run and inspect the pictures; mark unproven work as unproven."
+    }
+  ],
+  "source": "AGENTS.md"
+}
