@@ -108,7 +108,7 @@ and `browserBuildReceiptDigest: null`. The gate accepts this second form only
 when it has all of these fields:
 
 - `receiptSchema` is `BrowserIsoQualificationReceipt/v1`.
-- `producer` is `.github/workflows/iso-builder-ci.yml` of `tuna-os/media-writer`
+- `producer` is `.github/workflows/iso-builder-ci.yml` of `projectbluefin/media-writer`
   (or, for receipts from before the monorepo move, `.github/workflows/ci.yml` of
   `tuna-os/iso-builder`) on `refs/heads/main`, with
   a 40-hex `sha`, a positive `runId` and a positive `runAttempt`.
