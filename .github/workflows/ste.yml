@@ -55,7 +55,7 @@ jobs:
           ref: d9ad7fd18176220c56fbf13a36eaf11de00c12a5
           path: .ste-lint
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24'
       - name: Rule tests
