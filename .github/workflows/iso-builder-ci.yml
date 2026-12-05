@@ -1401,8 +1401,9 @@ jobs:
   deploy:
     needs: [e2e, wasm]
     # Opt-in gate (#109): this repository holds no CLOUDFLARE_API_TOKEN, and
-    # the checked-in wrangler configs still target the legacy domains
-    # (projectbluefin.io root, relay.tunaos.org). An unconditional deploy
+    # the checked-in wrangler configs are not ready: the app config has no
+    # custom domain until an owned host is chosen (#186), and the relay config
+    # still targets the legacy relay.tunaos.org. An unconditional deploy
     # failed every push to main and, once credentials exist, could publish to
     # domains this project does not own. A maintainer enables it by setting the
     # repository variable ISO_BUILDER_DEPLOY_ENABLED=true after the wrangler

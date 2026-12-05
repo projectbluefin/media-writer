@@ -6,7 +6,7 @@ that either service is currently live.
 
 | Surface | Worker name | Source | Serves |
 | --- | --- | --- | --- |
-| `projectbluefin.io` | `tunaos-iso-builder` | `app/` (`wrangler.jsonc`, static assets from `app/public/`) | The app itself: `index.html`, `app.js`, `layercache.js`, `tbox.wasm`, `wasm_exec.js` |
+| none yet: no custom domain until an owned host is chosen (#186); `projectbluefin.io` is the Bluefin website | `tunaos-iso-builder` | `app/` (`wrangler.jsonc`, static assets from `app/public/`) | The app itself: `index.html`, `app.js`, `layercache.js`, `tbox.wasm`, `wasm_exec.js` |
 | `relay.tunaos.org` | `ghcr-shim` | `worker/` (`wrangler.toml`, `cors-shim.js`) | The CORS relay for GHCR, Flathub search, repology search and Frostyard DDI artifacts |
 
 Both are deployed by the `deploy` job in `.github/workflows/iso-builder-ci.yml`, which runs
