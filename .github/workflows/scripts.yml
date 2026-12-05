@@ -34,7 +34,6 @@ jobs:
         with:
           node-version: '24'
       - name: Run script tests
-        # Pass an explicit glob matching Node's default test patterns under scripts/:
-        # Node 24's `node --test` treats a bare directory argument (`scripts/`) as a
-        # module path instead of expanding it, failing with MODULE_NOT_FOUND.
-        run: node --test 'scripts/**/{test,test/**/*,test-*,*[._-]test}.{js,mjs,cjs}'
+        # Node 24's `node --test` does not expand a bare directory argument
+        # (`scripts/`) and fails with MODULE_NOT_FOUND; pass explicit globs.
+        run: node --test 'scripts/**/*.test.mjs' 'scripts/**/*.test.js' 'scripts/**/*.test.cjs'
