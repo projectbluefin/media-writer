@@ -48,6 +48,9 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/ci-alert.yml': []
     '.github/workflows/drop-bot-review-requests.yml': []
+    '.github/workflows/govulncheck.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
     '.github/workflows/helper.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
