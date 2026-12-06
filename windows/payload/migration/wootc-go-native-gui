@@ -257,7 +257,7 @@ def build_gui():
             shrink = st.get("shrink", {})
             if st["onLoopback"] and shrink.get("ok"):
                 grp.add(self._chip(True, _("Windows Can Make Room"),
-                                   _("About {size} GB free for Linux").format(size=shrink.get("safeGib", 0))))
+                                   _("About {size} GiB free for Linux").format(size=shrink.get("safeGib", 0))))
             elif st["onLoopback"]:
                 grp.add(self._chip(False, _("Windows Cannot Make Room Yet"), shrink.get("diag") or ""))
             folders = st.get("convertedFolders") or []

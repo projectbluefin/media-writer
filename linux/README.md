@@ -156,7 +156,7 @@ host's polkit agent asks for the administrator password.
    offers the old system again. The probe runs `bootc-rebase status`,
    unprivileged, on a booted bootc system. A `Rollback entry:` line means
    that a "Previous system" entry exists, and `Migrated from:` gives its
-   name. The choose page then shows "Go back to NAME" above the offers.
+   name. The choose page then shows "Go Back to NAME" above the offers.
    The user confirms in a dialog, and the app runs `pkexec bootc-rebase
    undo --reboot`. That command makes "Previous system" the default boot
    entry and puts back the old firmware boot order. Then it restarts the
