@@ -30,7 +30,25 @@ setup() {
             *) echo "NO-ESP" ;;
         esac
     }
-    eval "$(sed -n '/^reset_oem_attempt()/,/^}/p' "$E2E")"
+    eval "$(extract_function reset_oem_attempt "$E2E")"
+}
+
+# The reset body embeds multi-line PowerShell whose own blocks close with a
+# `}` in column 0, so `sed '/^name()/,/^}/p'` stops inside a quoted string.
+# Take the first `^}$` at which the extracted text parses as shell instead.
+extract_function() {
+    local name="$1" file="$2" start end body
+    start=$(grep -n "^$name() {" "$file" | head -1 | cut -d: -f1)
+    [ -n "$start" ] || { echo "no $name() in $file" >&2; return 1; }
+    for end in $(awk -v s="$start" 'NR > s && /^}$/ { print NR }' "$file"); do
+        body=$(sed -n "${start},${end}p" "$file")
+        if bash -n <<< "$body" 2>/dev/null; then
+            printf '%s\n' "$body"
+            return 0
+        fi
+    done
+    echo "no parseable end for $name() in $file" >&2
+    return 1
 }
 
 @test "run-e2e.sh is syntactically valid" {
