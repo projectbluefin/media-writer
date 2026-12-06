@@ -5014,7 +5014,7 @@ else
          systemctl status wootc-host-bind --no-pager 2>&1 | tail -4; \
          echo "ntfs-src:  $(findmnt -n /run/initramfs/wootc-host 2>/dev/null || echo ABSENT)"; \
          echo "passthru:  enabled=$(systemctl is-enabled wootc-passthrough 2>&1) active=$(systemctl is-active wootc-passthrough 2>&1)"; \
-         journalctl -u wootc-passthrough --no-pager 2>/dev/null | grep -E "files-copy|files/|Documents|BitLocker|bitlk|bridging|summary:" | tail -12; \
+         journalctl -u wootc-passthrough --no-pager 2>/dev/null | grep -E "files-copy|files/|Documents|BitLocker|bitlk|bridging|no name match|profile map|summary:" | tail -12; \
          journalctl -u wootc-passthrough --no-pager 2>/dev/null | tail -6' 2>/dev/null || true)
         [ -n "$USERDATA_DIAG" ] && break
         sleep 5
@@ -5023,6 +5023,13 @@ else
     printf '%s\n' "$USERDATA_DIAG" | sed 's/^/  /'
     PASSTHROUGH_OK=false
 fi
+
+# The rest of the migration (account, folders, apps, Wi-Fi, look...) against
+# the seeded manifest. A Phase-3 run already did this before graduating.
+# Measure it before the BitLocker proof below edits the imported Documents
+# copy on purpose; afterwards the folders check saw that edit as a difference
+# (run 47686552434).
+migration_check_phase2 || true
 
 if [ "${WOOTC_E2E_BITLOCKER:-off}" = "on" ]; then
     # Exercise the destination as the ordinary desktop user, then read it
@@ -5068,10 +5075,6 @@ if [ "${WOOTC_E2E_BITLOCKER:-off}" = "on" ]; then
         info "  encrypted source readback: ${ORIGINAL_DOC:-<empty>}"
     fi
 fi
-
-# The rest of the migration (account, folders, apps, Wi-Fi, look...) against
-# the seeded manifest. A Phase-3 run already did this before graduating.
-migration_check_phase2 || true
 
 # ── HARD GATE: prove Phase 2 actually ran ───────────────────────────────────
 # Everything above passes on the ABSENCE of error strings, and the reboot step
