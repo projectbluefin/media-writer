@@ -11,9 +11,15 @@ name: media-writer-helper
 # cross  — helper + engine for every shipped platform, uploaded as
 #          tunaos-media-helper-<os>-<arch>.
 # engine-vulncheck — govulncheck of pinned tacklebox cmd/purebuild for Linux,
-#          Windows and macOS, including the non-Linux compatibility shim.
+#          Windows and macOS, including the non-Linux compatibility shim. Also
+#          runs weekly on the schedule below, so a new advisory against the
+#          pin shows up even when no PR touches the helper paths.
 # engine-smoke (dispatch only, engine_smoke=true) — a real ISO build of the
 #          smallest catalog desktop with the shipped binaries on each OS.
+#
+# On a schedule run, test, cross and engine-vulncheck all run, so a green
+# scheduled run really means main is green (ci-alert closes its alert issue
+# on success). engine-smoke stays dispatch-only.
 
 on:
   pull_request:
@@ -26,6 +32,10 @@ on:
       - iso-builder/native/go.mod
       - iso-builder/app/public/**
       - .github/workflows/helper.yml
+  schedule:
+    # Weekly, Monday 04:37 UTC — offset from the other crons (03:17, 05:11,
+    # 05:41, 07:00). Scheduled runs only happen on the default branch.
+    - cron: '37 4 * * 1'
   workflow_dispatch:
     inputs:
       engine_smoke:
