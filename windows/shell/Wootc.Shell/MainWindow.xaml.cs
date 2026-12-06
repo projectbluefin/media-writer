@@ -104,7 +104,6 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         var brandTheme = BrandTheme.From(brand);
         ApplyBrand(brand, brandTheme);
         // The system setting can change while the window is open.
-        var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
         accessibility.HighContrastChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!closing) { ResetPalette(); ApplyBrand(brand, brandTheme); } });
         writer = CreateWriter();
         policy = RegistryPolicySource.ReadMachinePolicy(OrganizationPolicy.PolicyKey(brandJson));
@@ -1010,7 +1009,11 @@ public sealed partial class MainWindow : Window, IE2EDriveView
     // without the ellipsis that says a dialog follows.
     private static string ActionVerb(string label) => label.TrimEnd('…', '.', ' ');
 
-    private static bool highContrast => new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+    // Kept in a field: a WinRT AccessibilitySettings only raises HighContrastChanged
+    // while the object that subscribed is still alive.
+    private readonly Windows.UI.ViewManagement.AccessibilitySettings accessibility = new();
+
+    private bool highContrast => accessibility.HighContrast;
 
     private static void Show(UIElement element, bool shown) => element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
 
