@@ -14,13 +14,35 @@ WORKFLOW = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/iso-bu
 JOB = WORKFLOW['jobs']['deploy']
 
 
-def test_deploy_requires_the_opt_in_variable():
-    assert "vars.ISO_BUILDER_DEPLOY_ENABLED == 'true'" in JOB['if']
+GATE = (
+    "github.ref == 'refs/heads/main'",
+    "github.event_name == 'push'",
+    "vars.ISO_BUILDER_DEPLOY_ENABLED == 'true'",
+)
 
 
-def test_deploy_still_requires_main_and_push():
-    assert "github.ref == 'refs/heads/main'" in JOB['if']
-    assert "github.event_name == 'push'" in JOB['if']
+def gate_terms(condition):
+    """Split a condition that must be a plain `a && b && c` chain."""
+    expr = str(condition).strip()
+    if expr.startswith('${{') and expr.endswith('}}'):
+        expr = expr[3:-2].strip()
+    return [term.strip() for term in expr.split('&&')], expr
+
+
+def test_deploy_condition_is_exactly_the_three_required_terms():
+    terms, expr = gate_terms(JOB['if'])
+    assert '||' not in expr
+    assert terms == list(GATE)
+
+
+def test_gate_check_rejects_a_looser_condition():
+    # The same words joined with || would run the deploy without the opt-in.
+    loose = ' || '.join(GATE)
+    terms, expr = gate_terms(loose)
+    assert '||' in expr or terms != list(GATE)
+    extra = ' && '.join(GATE) + " || github.event_name == 'workflow_dispatch'"
+    terms, expr = gate_terms(extra)
+    assert '||' in expr
 
 
 def test_deploy_waits_for_e2e_and_wasm():
