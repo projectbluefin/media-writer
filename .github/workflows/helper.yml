@@ -10,6 +10,8 @@ name: media-writer-helper
 #          their own OS, so a single Linux job would never see them.
 # cross  — helper + engine for every shipped platform, uploaded as
 #          tunaos-media-helper-<os>-<arch>.
+# engine-vulncheck — govulncheck of pinned tacklebox cmd/purebuild for Linux,
+#          Windows and macOS, including the non-Linux compatibility shim.
 # engine-smoke (dispatch only, engine_smoke=true) — a real ISO build of the
 #          smallest catalog desktop with the shipped binaries on each OS.
 
@@ -237,6 +239,8 @@ jobs:
       - name: Scan the shipped engine
         env:
           GOOS: ${{ matrix.goos }}
+          CGO_ENABLED: "0"
+          GOWORK: "off"
         run: |
           cd "$ENGINE_SCAN_DIR"
           "$(go env GOPATH)/bin/govulncheck" ./cmd/purebuild
@@ -321,7 +325,7 @@ jobs:
   # the full build/test matrix.
   helper-required:
     if: always()
-    needs: [changes, test, cross, engine-smoke]
+    needs: [changes, test, cross, engine-vulncheck, engine-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # No checkout here, so the workflow default (helper) does not exist
