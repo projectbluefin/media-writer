@@ -8,6 +8,7 @@ job therefore runs only when the repository variable ISO_BUILDER_DEPLOY_ENABLED
 is 'true', on a push to main, and never on workflow_dispatch.
 """
 from pathlib import Path
+import pytest
 import yaml
 
 WORKFLOW = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/iso-builder-ci.yml').read_text())
@@ -29,20 +30,26 @@ def gate_terms(condition):
     return [term.strip() for term in expr.split('&&')], expr
 
 
-def test_deploy_condition_is_exactly_the_three_required_terms():
-    terms, expr = gate_terms(JOB['if'])
+def assert_gate(condition):
+    """Fail unless the condition is exactly the three GATE terms joined by &&."""
+    terms, expr = gate_terms(condition)
     assert '||' not in expr
     assert terms == list(GATE)
 
 
-def test_gate_check_rejects_a_looser_condition():
+def test_deploy_condition_is_exactly_the_three_required_terms():
+    assert_gate(JOB['if'])
+
+
+@pytest.mark.parametrize('loose', [
     # The same words joined with || would run the deploy without the opt-in.
-    loose = ' || '.join(GATE)
-    terms, expr = gate_terms(loose)
-    assert '||' in expr or terms != list(GATE)
-    extra = ' && '.join(GATE) + " || github.event_name == 'workflow_dispatch'"
-    terms, expr = gate_terms(extra)
-    assert '||' in expr
+    ' || '.join(GATE),
+    # A trailing || clause reopens the deploy to manual dispatch.
+    ' && '.join(GATE) + " || github.event_name == 'workflow_dispatch'",
+])
+def test_gate_check_rejects_a_looser_condition(loose):
+    with pytest.raises(AssertionError):
+        assert_gate(loose)
 
 
 def test_deploy_waits_for_e2e_and_wasm():
