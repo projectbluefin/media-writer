@@ -135,7 +135,7 @@ Failed runs found each omission:
 | **`conmon` + `crun`** | `podman` exit 125: *could not find a working conmon binary* (also silently downgraded the overlay probe to VFS) |
 | `truncate`, `install`, `mountpoint`, `udevadm`, `jq`, `sync` | script-level failures / lost logs |
 
-### Clock handoff in the OEM harness (#24)
+### Clock handoff in the OEM harness (tuna-os/media-writer#24)
 
 The seed profile sets the guest to Tokyo time, and Windows keeps the
 hardware clock in local time. The deployer can only read correct UTC

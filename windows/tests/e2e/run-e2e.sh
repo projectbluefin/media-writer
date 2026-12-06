@@ -2766,7 +2766,7 @@ qga_wait_windows "${WOOTC_E2E_WINDOWS_QGA_TIMEOUT:-2700}"
 # hardware clock starts at UTC. Windows reads it in its own zone, and a
 # reused disk is already in the seed's zone (Tokyo): Windows ran 9 hours
 # slow, the deployer took that clock, and the layer gate rejected its
-# evidence (#24). Set the guest clock from this host. Windows writes the
+# evidence (tuna-os/media-writer#24). Set the guest clock from this host. Windows writes the
 # RTC in its zone from it, which the clock handoff then describes.
 if qga_call settime >/dev/null 2>&1; then
     pass "Windows clock set from the host over QGA"

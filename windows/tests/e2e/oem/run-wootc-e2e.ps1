@@ -110,7 +110,7 @@ try {
     # The deployer reads it to correct a hardware clock that Windows keeps in
     # local time. setup-wootc.ps1 never wrote it, and the migration seed sets
     # Tokyo time after setup, so the deployer read UTC+9 as UTC and the layer
-    # gate rejected its evidence as written in the future (#24). Write it now,
+    # gate rejected its evidence as written in the future (tuna-os/media-writer#24). Write it now,
     # with the zone that Windows writes to the RTC at this reboot.
     $clockDir = Get-PSDrive -PSProvider FileSystem |
         ForEach-Object { Join-Path $_.Root 'wootc\install' } |

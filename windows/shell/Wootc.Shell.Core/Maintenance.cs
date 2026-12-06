@@ -241,7 +241,7 @@ public static class MaintenanceText
 
     // The uninstall confirmation, from the engine's grant: what it observed,
     // not what the form assumed.
-    public static string ConfirmUninstallHead(Branding brand) => $"Remove {brand.Name}?\n\nThis removes {brand.Name} from the startup menu of this PC, with its startup files. Windows stays as it is.";
+    public static string ConfirmUninstallHead(Branding brand) => $"Remove {brand.Name}?\n\nThis removes {brand.Name} from the startup menu of this PC, with its startup files. Windows stays installed.";
     public const string ConfirmDeleteData = "\n\nYour Linux files are permanently deleted.";
     public const string ConfirmKeepData = "\n\nYour Linux files stay on this PC.";
     public static string ConfirmRemovePartition(NativeMaintenanceGrant grant) =>

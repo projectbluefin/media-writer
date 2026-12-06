@@ -142,7 +142,7 @@ load_clock() {
     grep -q 'carry_rtc_mode "\$etcroot"' "$GN"
 }
 
-@test "the OEM harness writes clock.json after the seed and before the deployer reboot (#24)" {
+@test "the OEM harness writes clock.json after the seed and before the deployer reboot (tuna-os/media-writer#24)" {
     ps1="$BATS_TEST_DIRNAME/../e2e/oem/run-wootc-e2e.ps1"
     # The seed sets the zone while the guest waits for the snapshot barrier,
     # so the record must be written after that wait and before shutdown.exe.
@@ -152,7 +152,7 @@ load_clock() {
     [ -n "$wait_line" ] && [ -n "$write_line" ] && [ -n "$reboot_line" ]
     [ "$wait_line" -lt "$write_line" ]
     [ "$write_line" -lt "$reboot_line" ]
-    # The zone cache is cleared before the offset is read (#24).
+    # The zone cache is cleared before the offset is read (tuna-os/media-writer#24).
     clear_line=$(grep -n 'TimeZoneInfo\]::ClearCachedData()' "$ps1" | head -1 | cut -d: -f1)
     offset_line=$(grep -n 'TimeZoneInfo\]::Local.GetUtcOffset' "$ps1" | head -1 | cut -d: -f1)
     [ -n "$clear_line" ] && [ -n "$offset_line" ] && [ "$clear_line" -lt "$offset_line" ]

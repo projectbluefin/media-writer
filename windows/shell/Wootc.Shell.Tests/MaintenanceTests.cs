@@ -278,6 +278,15 @@ public sealed class MaintenanceTextTests
     private static readonly Branding Brand = new() { ProductName = "@PRODUCT@", Name = "@DISTRO@" };
 
     [Fact]
+    public void ConfirmationDoesNotSayWindowsIsUnchangedWhenItReturnsSpaceToDriveC()
+    {
+        var grant = new NativeMaintenanceGrant { Action = MaintenanceActions.Uninstall, RemovePartition = true, LinuxRoomGB = 40, VolumeLabel = "@LABEL@", StorageDrive = "D" };
+        string text = MaintenanceText.ConfirmUninstall(Brand, grant);
+        Assert.Contains("returned to C:", text);
+        Assert.DoesNotContain("as it is", MaintenanceText.ConfirmUninstallHead(Brand));
+    }
+
+    [Fact]
     public void ConfirmationReflectsTheGrantedDataAndPartitionRemovalChoices()
     {
         var grant = new NativeMaintenanceGrant { Action = MaintenanceActions.Uninstall, VolumeLabel = "@LABEL@", StorageDrive = "@DRIVE@" };

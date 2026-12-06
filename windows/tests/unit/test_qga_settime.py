@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`qga.py settime` sets the guest clock to the host clock (#24).
+"""`qga.py settime` sets the guest clock to the host clock (tuna-os/media-writer#24).
 
 Dockur starts QEMU with the hardware clock at UTC, and a reused Windows disk
 reads it in its own zone, so the guest ran hours off and the layer gate
