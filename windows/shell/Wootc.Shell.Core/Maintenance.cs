@@ -250,7 +250,7 @@ public static class MaintenanceText
         (grant.LinuxRoomGB > 0 ? $"\n⚠ The {Round(grant.LinuxRoomGB)} GB set aside to replace Windows will be returned to C:." : "");
     public static string ConfirmUninstall(Branding brand, NativeMaintenanceGrant grant) =>
         ConfirmUninstallHead(brand) + (grant.DeleteRootDisk ? ConfirmDeleteData : ConfirmKeepData) + (grant.RemovePartition ? ConfirmRemovePartition(grant) : "");
-    public static string Removed(Branding brand) => $"{brand.Name} has been removed. Windows is unchanged.";
+    public static string Removed(Branding brand) => $"{brand.Name} has been removed. Windows stays installed.";
     public static string UninstallProblem(string error) => "Uninstall hit a problem: " + error;
 
     // Recovery (recovery.js)

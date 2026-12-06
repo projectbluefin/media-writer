@@ -6,9 +6,18 @@
     <Style x:Key="SecondaryBodyTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
       <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
     </Style>
+    <!-- The step captions and the card fill come from styles, not local
+         values: ResetPalette clears what the brand palette set, and the
+         style's theme resource then follows light, dark and high contrast. -->
+    <Style x:Key="SecondaryCaptionTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+      <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="BrandCardStyle" TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+    </Style>
   </ScrollViewer.Resources>
   <Grid x:Name="BrandRoot" Padding="32">
-  <Border x:Name="BrandCard" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}" Padding="24" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Top">
+  <Border x:Name="BrandCard" Style="{StaticResource BrandCardStyle}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}" Padding="24" MaxWidth="680" HorizontalAlignment="Left" VerticalAlignment="Top">
   <StackPanel Spacing="16">
     <StackPanel Orientation="Horizontal" Spacing="16">
       <Image x:Name="BrandLogo" AutomationProperties.AutomationId="BrandLogo" Height="56" MaxWidth="96" Visibility="Collapsed" />
@@ -48,7 +57,7 @@
 
     <!-- Step 1: the system. -->
     <StackPanel x:Name="SystemPage" Visibility="Collapsed" Spacing="12" AutomationProperties.AutomationId="SystemPage">
-      <TextBlock x:Name="SystemStep" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="SystemStep" />
+      <TextBlock x:Name="SystemStep" Style="{StaticResource SecondaryCaptionTextBlockStyle}" AutomationProperties.AutomationId="SystemStep" />
       <TextBlock x:Name="SystemTitle" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" AutomationProperties.AutomationId="SystemTitle" />
       <TextBlock x:Name="SystemIntro" TextWrapping="Wrap" />
       <!-- No system is chosen for the person: focus does not select. -->
@@ -68,7 +77,7 @@
 
     <!-- Step 2: the account and the disk. Next asks the engine to check the plan. -->
     <StackPanel x:Name="AccountPage" Visibility="Collapsed" Spacing="12" AutomationProperties.AutomationId="AccountPage">
-      <TextBlock x:Name="AccountStep" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="AccountStep" />
+      <TextBlock x:Name="AccountStep" Style="{StaticResource SecondaryCaptionTextBlockStyle}" AutomationProperties.AutomationId="AccountStep" />
       <TextBlock x:Name="AccountTitle" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" AutomationProperties.AutomationId="AccountTitle" />
       <TextBlock x:Name="AccountIntro" TextWrapping="Wrap" />
       <TextBox x:Name="LinuxUsername" AutomationProperties.Name="User name" Header="User name" TextChanged="ConfigurationChanged" AutomationProperties.AutomationId="LinuxUsername" />
@@ -95,7 +104,7 @@
 
     <!-- Step 3: the plan in plain words, the engine's check, and the confirm. -->
     <StackPanel x:Name="ReviewPage" Visibility="Collapsed" Spacing="12" AutomationProperties.AutomationId="ReviewPage">
-      <TextBlock x:Name="ReviewStep" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="ReviewStep" />
+      <TextBlock x:Name="ReviewStep" Style="{StaticResource SecondaryCaptionTextBlockStyle}" AutomationProperties.AutomationId="ReviewStep" />
       <TextBlock x:Name="ReviewTitle" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" AutomationProperties.AutomationId="ReviewTitle" />
       <StackPanel x:Name="ReviewSummary" Spacing="8" AutomationProperties.AutomationId="ReviewSummary" />
       <StackPanel x:Name="ProfileAccountsPanel" Visibility="Collapsed" Spacing="8" AutomationProperties.AutomationId="ProfileAccountsPanel">

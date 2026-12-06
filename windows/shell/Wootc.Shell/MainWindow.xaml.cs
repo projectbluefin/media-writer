@@ -241,16 +241,33 @@ public sealed partial class MainWindow : Window, IE2EDriveView
 
     private TextBlock[] BrandedText => new[] { ProductName, DistributionName, PolicyTurnedOff, PreviewStatus, StatusTitle, StatusBody, SystemStep, SystemTitle, SystemIntro, SystemProblem, AccountStep, AccountTitle, AccountIntro, LinuxReplaceWindowsDetail, InstallBlockedReason, ReviewStep, ReviewTitle, InstallGateStatus, ManageNote, InstallRecoveryText, ConnectionStatus, StartupRouteText, StartupObservations };
 
-    private static readonly string[] AccentKeys = { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed", "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" };
+    // The lightweight-styling keys that feed AccentButtonStyle's states for
+    // every accent button (Next, Install, Restart now) in the card.
+    private static readonly string[] AccentFillKeys = { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed" };
+    private static readonly string[] AccentLabelKeys = { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" };
 
-    // Undo ApplyPalette so the system palette shows again.
+    // What ApplyPalette set, so ResetPalette undoes only that.
+    private bool groundApplied;
+    private bool accentApplied;
+
+    // Undo ApplyPalette so the system palette shows again. Clearing the local
+    // values lets the XAML styles' theme resources apply, and those follow
+    // later theme and high contrast changes.
     private void ResetPalette()
     {
-        BrandRoot.ClearValue(Panel.BackgroundProperty);
-        BrandRoot.RequestedTheme = ElementTheme.Default;
-        BrandCard.Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"];
-        foreach (var block in BrandedText) block.ClearValue(TextBlock.ForegroundProperty);
-        foreach (string key in AccentKeys) BrandRoot.Resources.Remove(key);
+        if (groundApplied)
+        {
+            BrandRoot.ClearValue(Panel.BackgroundProperty);
+            BrandRoot.RequestedTheme = ElementTheme.Default;
+            BrandCard.ClearValue(Border.BackgroundProperty);
+            foreach (var block in BrandedText) block.ClearValue(TextBlock.ForegroundProperty);
+            groundApplied = false;
+        }
+        if (accentApplied)
+        {
+            foreach (string key in AccentFillKeys.Concat(AccentLabelKeys)) BrandRoot.Resources.Remove(key);
+            accentApplied = false;
+        }
     }
 
     private void ApplyPalette(BrandTheme theme)
@@ -263,17 +280,15 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             BrandCard.Background = Brush(theme.Card!.Value);
             var text = Brush(theme.Text!.Value);
             foreach (var block in BrandedText) block.Foreground = text;
+            groundApplied = true;
         }
         if (theme.Accent is { } accent)
         {
-            // Lightweight styling: these keys feed AccentButtonStyle's states
-            // for every accent button (Next, Install, Restart now) in the card.
             var fill = Brush(accent);
             var label = Brush(theme.AccentText!.Value);
-            foreach (string key in new[] { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed" })
-                BrandRoot.Resources[key] = fill;
-            foreach (string key in new[] { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" })
-                BrandRoot.Resources[key] = label;
+            foreach (string key in AccentFillKeys) BrandRoot.Resources[key] = fill;
+            foreach (string key in AccentLabelKeys) BrandRoot.Resources[key] = label;
+            accentApplied = true;
         }
     }
 
