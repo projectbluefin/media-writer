@@ -103,8 +103,11 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         DistributionName.Text = brand.Name;
         var brandTheme = BrandTheme.From(brand);
         ApplyBrand(brand, brandTheme);
-        // The system setting can change while the window is open.
-        accessibility.HighContrastChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!closing) { ResetPalette(); ApplyBrand(brand, brandTheme); } });
+        // The system setting can change while the window is open. A desktop
+        // app has no CoreWindow, so AccessibilitySettings.HighContrastChanged
+        // throws on subscribe (0x80070490); UISettings.ColorValuesChanged is
+        // raised when high contrast turns on or off and works without one.
+        uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!closing) { ResetPalette(); ApplyBrand(brand, brandTheme); } });
         writer = CreateWriter();
         policy = RegistryPolicySource.ReadMachinePolicy(OrganizationPolicy.PolicyKey(brandJson));
         // A bluefin-media-writer:// link (the setup registers the scheme and
@@ -1009,8 +1012,9 @@ public sealed partial class MainWindow : Window, IE2EDriveView
     // without the ellipsis that says a dialog follows.
     private static string ActionVerb(string label) => label.TrimEnd('…', '.', ' ');
 
-    // Kept in a field: a WinRT AccessibilitySettings only raises HighContrastChanged
+    // Kept in a field: a WinRT UISettings only raises ColorValuesChanged
     // while the object that subscribed is still alive.
+    private readonly Windows.UI.ViewManagement.UISettings uiSettings = new();
     private readonly Windows.UI.ViewManagement.AccessibilitySettings accessibility = new();
 
     private bool highContrast => accessibility.HighContrast;
