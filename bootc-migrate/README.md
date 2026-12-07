@@ -534,6 +534,8 @@ apply this policy:
 - Machine state and user-added files stay.
 - For identity merges, target IDs come first and source accounts append. The
   tool remaps the ownership of files in `/var`.
+- A target-only account or group on an ID (1000-65533) that a person on the
+  source already holds is left out, so the person keeps the ID.
 - Displaced edits use `<path>.rebase-old`. The tool deletes no files.
 - `OstreeDeploy` applies after OSTree finalization and schedules `/.autorelabel`
   when needed. `ImageSwap` applies after composefs finalization and preserves

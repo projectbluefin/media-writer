@@ -444,7 +444,10 @@ pub fn plan_etc(states: &[EtcPathState]) -> EtcCrossFamilyPlan {
 /// merge: target defaults are copied, source-vendor-only paths are removed,
 /// displaced user values become `.rebase-old` sidecars, carried paths are
 /// restored from live `/etc`, and identity databases are union-merged
-/// target-first (with password databases remaining source-first).
+/// target-first (with password databases remaining source-first). A
+/// target-only account or group on a person's id (1000-65533) that the
+/// source already holds is left out, so the person keeps the id (see
+/// [`crate::mergetc::displaced_target_accounts`]).
 pub fn apply_staged_etc_policy(
     source_default_dir: &Path,
     current_dir: &Path,
