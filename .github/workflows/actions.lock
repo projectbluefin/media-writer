@@ -186,6 +186,8 @@ workflows:
         - 'softprops/action-gh-release@v3.0.5'
     '.github/workflows/windows-soak-ledger.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/windows-soak-ledger-tests.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/windows-vm-first-hosted.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'

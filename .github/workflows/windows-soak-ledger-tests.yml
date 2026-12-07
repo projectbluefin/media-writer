@@ -1,0 +1,30 @@
+name: Native soak ledger collector tests
+
+on:
+  pull_request:
+    paths:
+      - windows/tools/soak/**
+      - windows/tests/unit/test_soak_ledger.py
+      - .github/workflows/windows-soak-ledger-tests.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soak-ledger-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: windows
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the collector
+        run: python3 -m unittest tests/unit/test_soak_ledger.py
