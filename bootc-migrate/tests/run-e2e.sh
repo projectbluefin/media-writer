@@ -1446,13 +1446,14 @@ if [ "$IS_LUKS" = true ]; then
     QEMU_STDIN="$PW_FIFO"
     (
         # Answer the LUKS prompt on EVERY boot — the initial boot and the
-        # post-migration reboot both prompt. Poll the serial log with grep
-        # instead of a line-buffered `tail | read` loop: the prompt has no
-        # trailing newline, so when boot stalls on it with no further output
-        # (the common case on the post-migration reboot), a read-line watcher
-        # never sees it and the VM hangs until the SSH-wait times out. grep
-        # counts an unterminated final line, so polling catches every prompt;
-        # systemd re-prompts on a failed attempt, raising the count again.
+        # post-migration reboot both prompt. The loop calls `count_luks_prompts`,
+        # a Perl filter that strips escape codes and kernel timestamps before
+        # counting matching log lines. The prompt has no trailing newline, so a
+        # line-buffered `tail | read` watcher never sees it when boot stalls
+        # without further output (the common post-migration reboot case), and
+        # the VM hangs until the SSH-wait times out. Perl's `split /\n/` still
+        # counts an unterminated final line. systemd re-prompts on a failed
+        # attempt, raising the count again.
         injected=0
         while sleep 2; do
             prompts=$(count_luks_prompts qemu.log)
