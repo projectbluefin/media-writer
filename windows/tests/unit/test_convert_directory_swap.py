@@ -140,6 +140,26 @@ class ConversionSwap(unittest.TestCase):
                         '--quiet', f'{self.src}/', f'{expected}/'], check=True)
         self.assertEqual(self.tree(self.dst), self.tree(expected))
 
+    def test_conversion_without_rsync_ignores_planted_staging_symlinks(self):
+        # The script runs as root; staging sits in the user's home. cp -a
+        # writes through an existing destination symlink, so a planted
+        # staging/work.txt -> victim must not be followed.
+        victim = self.base / 'victim'
+        victim.write_bytes(b'root-owned file\n')
+        victim_dir = self.base / 'victim-dir'
+        victim_dir.mkdir()
+        (self.src / 'album').mkdir()
+        (self.src / 'album' / 'song.flac').write_bytes(b'music\n')
+        self.staging.mkdir()
+        (self.staging / 'work.txt').symlink_to(victim)
+        (self.staging / 'album').symlink_to(victim_dir)
+        result = self.run_script(path=self.path_without_rsync())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(victim.read_bytes(), b'root-owned file\n')
+        self.assertEqual(list(victim_dir.iterdir()), [])
+        self.assertEqual(self.tree(self.dst), ['album', 'album/song.flac', 'work.txt'])
+        self.assertEqual((self.dst / 'work.txt').read_bytes(), b'Windows original\n')
+
     def test_move_guard_mutant_reproduces_false_conversion(self):
         self.race_at_move()
         mutant = self.base / 'unsafe-convert'

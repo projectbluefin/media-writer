@@ -8,7 +8,8 @@
 # the user removes Windows (stage 6), the data exists in both places.
 #
 # Progress protocol: emits "PROGRESS <0-100>" lines on stdout so the
-# dashboard can render a real progress bar (parsed from rsync -P output).
+# dashboard can render a real progress bar (parsed from rsync --info=progress2
+# output; without rsync, only PROGRESS 0 and 100 are emitted).
 
 set -Eeuo pipefail
 
@@ -143,6 +144,13 @@ else
     # then drop what the excludes and --safe-links would have left out.
     log "rsync is not installed; copying with cp"
     echo "PROGRESS 0"
+    # Unlike rsync (temp file + rename), root cp -a writes THROUGH an existing
+    # destination symlink. Staging lives in the user's home, so the user could
+    # pre-plant staging/<name> -> /etc/<file>. Start from a fresh root-owned,
+    # private staging directory instead of resuming; mkdir without -p refuses
+    # if something reappears in between.
+    rm -rf -- "$staging"
+    mkdir -m 0700 -- "$staging"
     cp -a -- "$src/." "$staging/"
     find "$staging" -depth \( -name 'desktop.ini' -o -name 'Thumbs.db' -o -name 'ehthumbs.db' \
         -o -name '$RECYCLE.BIN' -o -name 'System Volume Information' -o -name '*:Zone.Identifier' \) \
