@@ -115,6 +115,24 @@ class NativeReturnObserverTests(unittest.TestCase):
             self.assertTrue((d / 'proof/installed-boot-summary.uia.json').is_file())
             self.assertTrue((d / 'proof/windows-current-observation.json').is_file())
 
+    def test_guest_stderr_on_successful_poll_does_not_hide_observed(self):
+        """Stderr text from a successful poll must not corrupt the status tag."""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            res = run_bash("""
+                qga_powershell() {
+                    printf 'WARNING: guest PowerShell progress noise\\n' >&2
+                    printf 'observed\\r\\n'
+                    return 0
+                }
+                native_proof_observe_return installed-boot-summary windows-return
+            """, d)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            events = (d / 'events').read_text().splitlines()
+            self.assertNotIn('fail', events)
+            self.assertNotIn('reconnect', events)
+            self.assertTrue((d / 'proof/windows-current-observation.json').is_file())
+
     def test_live_channel_powershell_error_surfaces_exit_and_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)

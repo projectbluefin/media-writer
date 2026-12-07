@@ -86,7 +86,7 @@ native_proof_capture_return() {
 
 native_proof_observe_return() {
     native_proof_schedule return || return 1
-    local deadline state journey suffix rc reconnect_tried transport_exit msg
+    local deadline state journey suffix rc reconnect_tried transport_exit msg err_file poll_err detail
     transport_exit="${WOOTC_QGA_TRANSPORT_EXIT:-42}"
     deadline=$(deadline_in 240)
     state=""
@@ -96,8 +96,15 @@ native_proof_observe_return() {
         # Return exit 0 with an explicit status tag for return.error and
         # return.done so a QGA transport failure or QEMU exit (exit 42/124) is
         # never misreported as a blank guest observer error (nightly 47755423090).
-        state=$(qga_powershell '$d="'"$NATIVE_PROOF_GUEST"'"; if (Test-Path "$d\return.error") { Write-Output ("error:" + (Get-Content "$d\return.error" -Raw)); exit 0 }; if (Test-Path "$d\return.done") { Write-Output "observed"; exit 0 }' 2>&1) || rc=$?
+        # Keep stderr apart from stdout: guest PowerShell stderr on a
+        # successful poll must not corrupt the observed/error: status tag.
+        err_file=$(mktemp)
+        state=$(qga_powershell '$d="'"$NATIVE_PROOF_GUEST"'"; if (Test-Path "$d\return.error") { Write-Output ("error:" + (Get-Content "$d\return.error" -Raw)); exit 0 }; if (Test-Path "$d\return.done") { Write-Output "observed"; exit 0 }' 2>"$err_file") || rc=$?
+        poll_err=$(cat "$err_file" 2>/dev/null || true)
+        rm -f "$err_file"
         state="${state//$'\r'/}"
+        poll_err="${poll_err//$'\r'/}"
+        detail="${state}${state:+${poll_err:+ }}${poll_err}"
         if [ "$rc" -eq 0 ]; then
             if [ "$state" = observed ]; then
                 break
@@ -114,7 +121,7 @@ native_proof_observe_return() {
         # bounded reconnect cycle on transport loss, then classify as
         # qga-channel-lost instead of blaming the native shell.
         if [ "$rc" -eq "$transport_exit" ] || [ "$rc" -eq 124 ] || ! qga_probe; then
-            warn "Native return observer poll lost QGA (exit $rc): ${state:-<no output>}"
+            warn "Native return observer poll lost QGA (exit $rc): ${detail:-<no output>}"
             if [ "$reconnect_tried" = false ]; then
                 reconnect_tried=true
                 if qga_reconnect_cycle; then
@@ -125,7 +132,7 @@ native_proof_observe_return() {
             qga_channel_lost "the native return observation"
             return "$transport_exit"
         fi
-        fail "Native return observer poll failed (exit $rc): ${state:-<no output>}"
+        fail "Native return observer poll failed (exit $rc): ${detail:-<no output>}"
         return 1
     done
     if [ "$state" != observed ]; then
