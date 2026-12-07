@@ -687,6 +687,14 @@ pub fn logical_symlink_target(link_rel: &Path, target: &Path) -> PathBuf {
     fold_symlink(&Path::new("/etc").join(link_rel), target)
 }
 
+/// The path a symlink at absolute `link` with `target` names, with `.` and
+/// `..` left in place. A `..` is only meaningful once every directory link
+/// before it has been followed, so `present_on_booted_system` applies it
+/// during its walk rather than folding it here.
+fn join_symlink(link: &Path, target: &Path) -> PathBuf {
+    link.parent().unwrap_or(Path::new("/")).join(target)
+}
+
 /// The absolute path a symlink at absolute `link` with `target` names.
 fn fold_symlink(link: &Path, target: &Path) -> PathBuf {
     let base = if target.is_absolute() {
@@ -738,15 +746,34 @@ fn on_disk_location(logical: &Path, etc_root: &Path, target_root: &Path) -> Opti
 /// /etc/alternatives/jre/bin/java` with `/etc/alternatives/jre ->
 /// /usr/lib/jvm/x` was pruned when the host lacked that JVM, though the
 /// target image had it.
+///
+/// A `..` is applied to the path resolved so far, after every directory
+/// link before it was followed, as the kernel does: `/etc/foo ->
+/// /etc/alternatives/jre/../lib/x` with `/etc/alternatives/jre ->
+/// /usr/lib/jvm/x` names `/usr/lib/jvm/lib/x`, not `/etc/alternatives/lib/x`.
+/// `logical` may therefore still hold `..` components.
 fn present_on_booted_system(logical: &Path, etc_root: &Path, target_root: &Path) -> bool {
     let mut logical = logical.to_path_buf();
     // The kernel's own limit on a chain of symlinks.
     for _ in 0..40 {
         let mut present = PathBuf::from("/");
         let mut next = None;
-        for comp in logical.components() {
-            let std::path::Component::Normal(name) = comp else {
-                continue;
+        for (i, comp) in logical.components().enumerate() {
+            let name = match comp {
+                std::path::Component::Normal(name) => name,
+                std::path::Component::ParentDir => {
+                    // `present` was resolved through every link before this
+                    // `..`; it must be a directory to step out of.
+                    if let Some(on_disk) = on_disk_location(&present, etc_root, target_root) {
+                        match fs::symlink_metadata(&on_disk) {
+                            Ok(meta) if meta.is_dir() => {}
+                            _ => return false,
+                        }
+                    }
+                    present.pop();
+                    continue;
+                }
+                _ => continue,
             };
             let candidate = present.join(name);
             let Some(on_disk) = on_disk_location(&candidate, etc_root, target_root) else {
@@ -757,8 +784,8 @@ fn present_on_booted_system(logical: &Path, etc_root: &Path, target_root: &Path)
                 Err(_) => return false,
                 Ok(meta) if meta.file_type().is_symlink() => match fs::read_link(&on_disk) {
                     Ok(target) => {
-                        let rest = logical.strip_prefix(&candidate).unwrap_or(Path::new(""));
-                        next = Some(fold_symlink(&candidate, &target).join(rest));
+                        let rest: PathBuf = logical.components().skip(i + 1).collect();
+                        next = Some(join_symlink(&candidate, &target).join(rest));
                         break;
                     }
                     Err(_) => return false,
@@ -791,7 +818,8 @@ fn prune_recursive(
             };
             let link_rel = path.strip_prefix(etc_root).unwrap_or(&path);
             let logical = logical_symlink_target(link_rel, &target);
-            if !present_on_booted_system(&logical, etc_root, target_root) {
+            let named = join_symlink(&Path::new("/etc").join(link_rel), &target);
+            if !present_on_booted_system(&named, etc_root, target_root) {
                 eprintln!(
                     "[phase4] pruning dangling /etc symlink: {} -> {} ({} is absent)",
                     path.display(),
@@ -1308,6 +1336,52 @@ mod tests {
         prune_dangling_symlinks(etc.path(), target.path()).unwrap();
 
         for kept in ["foo", "alternatives/jre"] {
+            assert!(
+                fs::symlink_metadata(etc.path().join(kept)).is_ok(),
+                "{kept} must survive"
+            );
+        }
+        assert!(
+            fs::symlink_metadata(etc.path().join("bar")).is_err(),
+            "bar must be pruned"
+        );
+    }
+
+    /// Regression (#297): a `..` after a symlinked directory steps out of
+    /// the directory the link names, as the kernel does, not out of the
+    /// link's own parent. `/etc/alternatives/jre/../lib/x` with
+    /// `/etc/alternatives/jre -> /usr/lib/jvm/x` is `/usr/lib/jvm/lib/x`.
+    #[test]
+    fn prune_applies_parent_dir_after_following_a_directory_symlink() {
+        let etc = tempdir().unwrap();
+        let target = tempdir().unwrap();
+        fs::create_dir_all(target.path().join("usr/lib/hive-297-jvm/jre")).unwrap();
+        fs::create_dir_all(target.path().join("usr/lib/hive-297-jvm/lib")).unwrap();
+        fs::write(target.path().join("usr/lib/hive-297-jvm/lib/x"), "").unwrap();
+        fs::create_dir_all(etc.path().join("alternatives/lib")).unwrap();
+        // Only the lexically folded path holds `y`; the physical one lacks it.
+        fs::write(etc.path().join("alternatives/lib/y"), "").unwrap();
+        unix_fs::symlink(
+            "/usr/lib/hive-297-jvm/jre",
+            etc.path().join("alternatives/jre"),
+        )
+        .unwrap();
+        // Present only through the link: kept.
+        unix_fs::symlink("/etc/alternatives/jre/../lib/x", etc.path().join("foo")).unwrap();
+        unix_fs::symlink("jre/../lib/x", etc.path().join("alternatives/rel")).unwrap();
+        // Present only lexically: pruned.
+        unix_fs::symlink("/etc/alternatives/jre/../lib/y", etc.path().join("bar")).unwrap();
+        // `..` across real directories is unchanged.
+        unix_fs::symlink("lib/../lib/y", etc.path().join("alternatives/plain")).unwrap();
+
+        prune_dangling_symlinks(etc.path(), target.path()).unwrap();
+
+        for kept in [
+            "foo",
+            "alternatives/rel",
+            "alternatives/plain",
+            "alternatives/jre",
+        ] {
             assert!(
                 fs::symlink_metadata(etc.path().join(kept)).is_ok(),
                 "{kept} must survive"
