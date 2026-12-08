@@ -112,7 +112,7 @@ public enum LaunchLink {
         let digests = (parts.queryItems ?? []).filter { $0.name == "digest" }.compactMap(\.value)
         guard cells.count <= 1, digests.count <= 1 else { throw Failure.invalidCell }
         let cell = cells.first ?? "", digest = digests.first ?? ""
-        if cell.contains(where: \.isWhitespace) || cell.contains("?") || cell.contains("#") || cell.count > 1024 {
+        if !cell.isEmpty, cell.count > 1024 || !isCellReference(cell) {
             throw Failure.invalidCell
         }
         if !digest.isEmpty {
@@ -123,5 +123,25 @@ public enum LaunchLink {
             guard !cell.isEmpty else { throw Failure.digestWithoutCell }
         }
         return (cell, digest)
+    }
+
+    /// A cell is a registry reference and nothing else: `host/path:tag` or
+    /// `host/path@sha256:...`, lower-case host. A folder, an option of the
+    /// engine or a path with `..` has no such form. Same pattern as the Linux
+    /// app's `launch._CELL_REF`.
+    public static func isCellReference(_ cell: String) -> Bool {
+        let pattern = "[a-z0-9.-]+(?::[0-9]{1,5})?"
+            + "(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+"
+            + "(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})"
+        return cell.range(of: "\\A(?:" + pattern + ")\\z", options: .regularExpression) != nil
+    }
+
+    /// Is the cell in the registry and organization of the catalog image?
+    /// A link is not a source of trust; the catalog is. Same rule as the
+    /// Linux app's `launch.cell_in_namespace`.
+    public static func cellInNamespace(_ cell: String, image: String?) -> Bool {
+        let parts = (image ?? "").split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count >= 3, !parts[0].isEmpty, !parts[1].isEmpty else { return false }
+        return cell.hasPrefix("\(parts[0])/\(parts[1])/")
     }
 }

@@ -202,6 +202,7 @@ def test_open_target_replaces_choice_but_never_interrupts_a_job(catalog_event):
 
 CELL = "ghcr.io/tuna-os/example-installer:stable"
 DIGEST = "sha256:" + "5d" * 32
+IMAGE = "ghcr.io/tuna-os/yellowfin:gnome"
 
 
 def test_source_cell_key_and_args():
@@ -214,13 +215,41 @@ def test_source_cell_key_and_args():
 
 def test_source_from_request_with_cell(tmp_path):
     path = str(tmp_path / "build-request.json")
-    source = Source.from_request(path, {"schemaVersion": 1, "image": "x", "cell": CELL, "digest": DIGEST})
+    source = Source.from_request(path, {"schemaVersion": 1, "image": IMAGE, "cell": CELL, "digest": DIGEST})
     assert (source.cell, source.digest) == (CELL, DIGEST)
     assert source.build_args() == ["--cell", CELL]
     old = Source.from_request(path, {"schemaVersion": 1, "image": "x"})
     assert (old.cell, old.digest, old.build_args()) == ("", "", ["--request", path])
     with pytest.raises(ValueError):
-        Source.from_request(path, {"schemaVersion": 1, "image": "x", "cell": CELL, "digest": "sha256:xyz"})
+        Source.from_request(path, {"schemaVersion": 1, "image": IMAGE, "cell": CELL, "digest": "sha256:xyz"})
+
+
+@pytest.mark.parametrize("cell", [
+    "registry.example.net/someone/else:latest",
+    "ghcr.io/someone/else:latest",
+    "ghcr.io/tuna-os-evil/example-installer:stable",
+    "/home/user/Downloads/layout",
+    "--force-overwrite",
+    "ghcr.io/tuna-os/../other/image:tag",
+])
+def test_source_from_request_refuses_a_foreign_cell(tmp_path, catalog_event, cell):
+    path = str(tmp_path / "build-request.json")
+    data = {"schemaVersion": 1, "image": IMAGE, "cell": cell}
+    with pytest.raises(ValueError):
+        Source.from_request(path, data)
+    with pytest.raises(ValueError):
+        Source.from_request(path, data, Catalog.from_event(catalog_event))
+
+
+def test_source_from_request_cell_must_match_the_catalog_not_the_file(tmp_path, catalog_event):
+    path = str(tmp_path / "build-request.json")
+    catalog = Catalog.from_event(catalog_event)
+    own = {"schemaVersion": 1, "image": "ghcr.io/someone/else:latest", "cell": "ghcr.io/someone/else:stable"}
+    assert Source.from_request(path, own).cell == own["cell"]
+    with pytest.raises(ValueError):
+        Source.from_request(path, own, catalog)
+    ok = {"schemaVersion": 1, "image": "x", "cell": CELL}
+    assert Source.from_request(path, ok, catalog).cell == CELL
 
 
 def test_open_target_with_cell_and_digest(catalog_event):

@@ -92,13 +92,19 @@ final class LaunchLinkTests: XCTestCase {
         let base = "bluefin-media-writer://build?target=bonito%3Agnome%3Alinux%2Famd64"
         let cases: [(String, LaunchLink.Failure)] = [
             (base + "&cell=a&cell=b", .invalidCell),
-            (base + "&cell=a&digest=\(digest)&digest=\(digest)", .invalidCell),
+            (base + "&cell=ghcr.io%2Ftuna-os%2Fx%3Ay&digest=\(digest)&digest=\(digest)", .invalidCell),
             (base + "&digest=\(digest)", .digestWithoutCell),
-            (base + "&cell=a&digest=sha256:abc", .invalidDigest),
-            (base + "&cell=a&digest=md5:" + String(repeating: "0", count: 64), .invalidDigest),
-            (base + "&cell=a&digest=sha256:" + String(repeating: "g", count: 64), .invalidDigest),
+            (base + "&cell=ghcr.io%2Ftuna-os%2Fx%3Ay&digest=sha256:abc", .invalidDigest),
+            (base + "&cell=ghcr.io%2Ftuna-os%2Fx%3Ay&digest=md5:" + String(repeating: "0", count: 64), .invalidDigest),
+            (base + "&cell=ghcr.io%2Ftuna-os%2Fx%3Ay&digest=sha256:" + String(repeating: "g", count: 64), .invalidDigest),
             (base + "&cell=a%20b", .invalidCell),
             (base + "&cell=a%3Fb", .invalidCell),
+            (base + "&cell=%2Fhome%2Fuser%2FDownloads%2Flayout", .invalidCell),
+            (base + "&cell=--force-overwrite", .invalidCell),
+            (base + "&cell=ghcr.io%2Ftuna-os%2F..%2Fother%2Fimage%3Atag", .invalidCell),
+            (base + "&cell=GHCR.IO%2Ftuna-os%2Fimage%3Atag", .invalidCell),
+            (base + "&cell=ghcr.io%2Ftuna-os%2Fimage", .invalidCell),
+            (base + "&cell=user%3Apass%40ghcr.io%2Ftuna-os%2Fimage%3Atag", .invalidCell),
             ("bluefin-media-writer://build?cell=a", .missingTarget),
         ]
         for (link, expected) in cases {
@@ -106,5 +112,21 @@ final class LaunchLinkTests: XCTestCase {
                 XCTAssertEqual($0 as? LaunchLink.Failure, expected, link)
             }
         }
+    }
+
+    func testCellMustBeInTheCatalogImageNamespace() {
+        let image = "ghcr.io/tuna-os/yellowfin:gnome"
+        XCTAssertTrue(LaunchLink.cellInNamespace("ghcr.io/tuna-os/example-installer:stable", image: image))
+        XCTAssertTrue(LaunchLink.cellInNamespace("ghcr.io/tuna-os/a/b@sha256:" + String(repeating: "0", count: 64), image: image))
+        for cell in [
+            "ghcr.io/tuna-os-evil/example:stable",
+            "ghcr.io/someone/example:stable",
+            "registry.example.net/tuna-os/example:stable",
+            "ghcr.io.example.net/tuna-os/example:stable",
+        ] {
+            XCTAssertFalse(LaunchLink.cellInNamespace(cell, image: image), cell)
+        }
+        XCTAssertFalse(LaunchLink.cellInNamespace("ghcr.io/tuna-os/example:stable", image: nil))
+        XCTAssertFalse(LaunchLink.cellInNamespace("ghcr.io/tuna-os/example:stable", image: "yellowfin:gnome"))
     }
 }

@@ -378,6 +378,17 @@ final class WriteFlowStateTests: XCTestCase {
         XCTAssertEqual(state.fraction!, 0.65, accuracy: 0.0001)
     }
 
+    func testCellLinkOutsideTheCatalogNamespaceIsRefused() throws {
+        for cell in ["registry.example.net/someone/else:latest", "ghcr.io/someone/else:latest",
+                     "ghcr.io/tuna-os-evil/example-installer:stable"] {
+            var state = try loaded()
+            XCTAssertNil(state.reduce(link("yellowfin:kde:linux/amd64", cell: cell, digest: cellDigest)))
+            XCTAssertEqual(state.step, .choose, cell)
+            XCTAssertNil(state.source, cell)
+            XCTAssertEqual(state.linkError, Strings.linkInvalid, cell)
+        }
+    }
+
     func testBackFromACellLinkDropsTheCell() throws {
         var state = try loaded()
         state.reduce(link("yellowfin:kde:linux/amd64", cell: cellRef))

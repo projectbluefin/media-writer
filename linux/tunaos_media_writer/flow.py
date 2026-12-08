@@ -118,9 +118,12 @@ class Source:
         return cls(label=label, save_name=f"tunaos-{target.base}-{target.desktop}.iso", target_id=target.id)
 
     @classmethod
-    def from_request(cls, path: str, data: object) -> "Source":
+    def from_request(cls, path: str, data: object, catalog: Catalog | None = None) -> "Source":
         """A build-request.json exported from projectbluefin.io (BuildRequest v1).
-        Raises ValueError when data does not look like one."""
+        Raises ValueError when data does not look like one. A cell gets the
+        checks of a link: a registry reference, and inside the registry and
+        organization of a catalog image (without a catalog: of the request's
+        own image)."""
         if not isinstance(data, dict) or not isinstance(data.get("image"), str) or not data["image"]:
             raise ValueError("not a build request")
         if data.get("schemaVersion") != 1:
@@ -135,6 +138,12 @@ class Source:
         digest = data.get("digest") if isinstance(data.get("digest"), str) else ""
         if digest and not _DIGEST.fullmatch(digest):
             raise ValueError("bad cell digest")
+        if cell:
+            if not launch.is_cell_reference(cell):
+                raise ValueError("bad cell reference")
+            images = [t.image for t in catalog.targets] if catalog is not None else [data["image"]]
+            if not any(launch.cell_in_namespace(cell, image) for image in images):
+                raise ValueError("cell outside the catalog namespace")
         return cls(label=label or os.path.basename(path), save_name=name, request_path=path,
                    cell=cell, digest=digest)
 

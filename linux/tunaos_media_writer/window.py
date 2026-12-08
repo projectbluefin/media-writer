@@ -630,7 +630,7 @@ class MainWindow(Adw.ApplicationWindow):
             if not path:
                 raise ValueError("no local path")
             with open(path, encoding="utf-8") as fh:
-                source = Source.from_request(path, json.load(fh))
+                source = Source.from_request(path, json.load(fh), self.flow.catalog)
         except (OSError, ValueError) as exc:
             self.controller.details.append(f"{path}: {exc}")
             self.toasts.add_toast(Adw.Toast(title=strings.REQUEST_UNREADABLE))

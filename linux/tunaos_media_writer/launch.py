@@ -57,6 +57,11 @@ def target_from_uri(uri: str) -> str:
     return target_id(values[0])
 
 
+def is_cell_reference(cell: str) -> bool:
+    """Is the cell a registry reference (host/path:tag or host/path@sha256:...)?"""
+    return len(cell) <= 1024 and _CELL_REF.fullmatch(cell) is not None
+
+
 def cell_and_digest(uri: str) -> tuple[str, str]:
     """The optional `cell` and `digest` of a build link ("" when absent).
 
@@ -70,7 +75,7 @@ def cell_and_digest(uri: str) -> tuple[str, str]:
         raise LinkError(f"{uri!r}: at most one cell= and one digest=")
     cell = cells[0] if cells else ""
     digest = digests[0] if digests else ""
-    if cell and (len(cell) > 1024 or not _CELL_REF.fullmatch(cell)):
+    if cell and not is_cell_reference(cell):
         raise LinkError(f"{cell!r} is not a cell reference")
     if digest and not _DIGEST.fullmatch(digest):
         raise LinkError(f"{digest!r} is not a manifest digest (sha256:...)")
