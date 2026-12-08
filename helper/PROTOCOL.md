@@ -145,8 +145,7 @@ Error kinds with extra fields:
 
 The website opens a Media Writer on the image the visitor picked. That is a
 GUI contract, not a helper subcommand; all three apps implement the target
-link the same way. The Linux app adds cell-link checks that the other apps do
-not implement yet.
+link the same way, including the cell-link checks below.
 
 ```
 bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64
