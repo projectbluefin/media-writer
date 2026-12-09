@@ -104,8 +104,7 @@ Stable requires a supportable lifecycle, not only a successful fresh install:
 ## Move this Mac to Linux
 
 The move flow covers Intel Macs and Apple silicon, and the export of user
-data. Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove).
-No workflow runs its tests yet:
+data. Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
 
 - [x] The Mac profile and the generation class (Intel with no T2, Intel with
       T2, Apple silicon, virtual). The class comes from `SPiBridgeDataType`
