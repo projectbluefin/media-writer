@@ -400,6 +400,7 @@ EOF
 	r=$(run_agent "$WORK/stub-intel-box.json" BOOTSAHI_PLATFORM=intel-mac)
 	check_exit "exit code (intel-mac, target PARTUUID is the box)" 1 "$r"
 	check "box keeps the basic data type" "$BASIC_DATA" "$(typeof 4)"
+	check "TUNAESP keeps basic data after the refused run (box)" "$BASIC_DATA" "$(typeof 3)"
 	check "no recipe generated when the target is the box" "" "$(ls "$WORK/recipe-captured.json" 2>/dev/null || true)"
 
 	# A target PARTUUID that points at the APFS container is never changed.
@@ -408,6 +409,7 @@ EOF
 	r=$(run_agent "$WORK/stub-intel-apfs.json" BOOTSAHI_PLATFORM=intel-mac)
 	check_exit "exit code (intel-mac, target PARTUUID is APFS)" 1 "$r"
 	check "APFS keeps its type" "7C3457EF-0000-11AA-AA11-00306543ECAC" "$(typeof 2)"
+	check "TUNAESP keeps basic data after the refused run (APFS)" "$BASIC_DATA" "$(typeof 3)"
 
 	# The real layout: the ESP and target types change, nothing else does.
 	rm -f "$WORK/recipe-captured.json"

@@ -104,8 +104,9 @@ Stable requires a supportable lifecycle, not only a successful fresh install:
 ## Later: move this Mac to Linux
 
 A design for a full move to Linux is in [`docs/MIGRATION.md`](docs/MIGRATION.md).
-It covers Intel Macs and Apple silicon, and the export of user data. The
-work starts after this design gets a review. It does not change the Alpha
+It covers Intel Macs and Apple silicon, and the export of user data. Intel
+Phase 1 code has landed (the post-restart installer and the Startup Disk
+step), but it is not yet proven on hardware. It does not change the Alpha
 gates above.
 
 ## Catalog currency contract
