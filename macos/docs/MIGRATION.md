@@ -3,7 +3,7 @@
 Status: **draft for review, 2026-12-09.** Intel Phase 1 code has
 landed: the post-restart installer and the Startup Disk step. The rest of
 this document is not built. No run on a real Mac proves any claim about
-hardware yet, and the Intel code is unproven on real hardware. The
+hardware yet, and that includes the Intel code. The
 section [Phases](#phases) holds the plan for the work.
 
 ## The promise
