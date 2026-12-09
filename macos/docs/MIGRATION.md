@@ -1,8 +1,10 @@
 # Move this Mac to Linux: design
 
-Status: **draft for review, 2026-12-09.** Intel Phase 1 code has
-landed: the post-restart installer and the Startup Disk step. The rest of
-this document is not built. No run on a real Mac proves any claim about
+Status: **draft for review, 2026-12-09.** Phase 1 code has landed in
+part. On the app side, the Mac profile, the generation class and the space
+planner with its dry run are in [`macos-app/MacMove`](../macos-app/MacMove).
+On the agent side, the Intel post-restart installer and the Startup Disk
+step have landed. The rest of this document is not built. No run on a real Mac proves any claim about
 hardware yet, and that includes the Intel code. The
 section [Phases](#phases) holds the plan for the work.
 
