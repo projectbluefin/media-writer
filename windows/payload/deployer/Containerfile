@@ -7,7 +7,7 @@
 
 # Pin fedora:45 — the fedora:46 image's dnf repos serve fc45-built packages with a
 # keyring mismatch, breaking the build (tuna-os/wootc#135). Re-bump once fixed.
-FROM quay.io/fedora/fedora:45@sha256:d4a54bde257be1157916009e442b6c5152510a6edceabb921852b997e9af5d16 AS builder
+FROM quay.io/fedora/fedora:45@sha256:2a8cb8540118875bb5b48ffba9c8a670e2a8bcd61153856a5f8a46158e001104 AS builder
 
 # ── Install system packages ─────────────────────────────────────────────────
 RUN dnf install -y \
@@ -27,12 +27,14 @@ RUN dnf install -y \
 
 # ── Build fisherman statically ──────────────────────────────────────────────
 # Fisherman is a Go binary — build it statically so it needs no runtime deps.
-FROM docker.io/library/golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS gobuilder
+FROM docker.io/library/golang:1.27@sha256:a9a48511c94092783cd3f8021dc1588e1a8c38c7a1a1365dc14014785c9da7bc AS gobuilder
 COPY fisherman /src/fisherman
 COPY payload/ntfs-state-write /src/ntfs-state-write
 COPY payload/json-check /src/json-check
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /wootc-json-check /src/json-check/main.go
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /wootc-ntfs-state-write /src/ntfs-state-write/main.go /src/ntfs-state-write/security.go
+COPY payload/graduate /src/graduate
+RUN cd /src/graduate && CGO_ENABLED=0 go build -ldflags="-s -w" -o /wootc-graduate .
 WORKDIR /src/fisherman/fisherman
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /fisherman ./cmd/fisherman/
 
@@ -68,6 +70,7 @@ COPY payload/deployer/module-setup.sh /usr/lib/dracut/modules.d/99wootc/module-s
 COPY payload/deployer/deploy-hook.sh /usr/lib/dracut/modules.d/99wootc/deploy-hook.sh
 COPY payload/deployer/early-splash.sh /usr/lib/dracut/modules.d/99wootc/early-splash.sh
 COPY platform/dracut/99wootc-boot /usr/lib/wootc/99wootc-boot
+COPY --from=gobuilder /wootc-graduate /usr/lib/wootc/99wootc-boot/wootc-graduate
 COPY payload/migration /usr/lib/wootc/migration
 # One Windows-app → Flatpak table for the Windows engine, the deployer's
 # Flatpak install and wootc-detect-apps (SPEC §4.3).

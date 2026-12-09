@@ -378,9 +378,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._fill_choose()
         elif step is Step.DESTINATION:
             self.destination_title.set_subtitle(flow.source.label if flow.source else "")
-            if flow.source is not None and flow.source.digest:
+            if flow.source is not None and flow.source.cell:
                 self.drives_group.set_description(
-                    strings.CELL_IMAGE.format(digest=flow.source.digest))
+                    strings.CELL_IMAGE.format(image=flow.source.cell_text))
             else:
                 self.drives_group.set_description(strings.DRIVES_GROUP_DESCRIPTION)
             if flow.source != self._rendered_source:
@@ -640,8 +640,8 @@ class MainWindow(Adw.ApplicationWindow):
     def confirm_erase(self, choice: DriveChoice) -> None:
         source = self.flow.source
         body = strings.ERASE_BODY_CONTENTS.format(summary=choice.summary) if choice.summary else strings.ERASE_BODY
-        if source is not None and source.digest:
-            body = f"{body} {strings.ERASE_CELL.format(digest=source.digest)}"
+        if source is not None and source.cell:
+            body = f"{body} {strings.ERASE_CELL.format(image=source.cell_text)}"
         dialog = Adw.AlertDialog(
             heading=strings.ERASE_HEADING.format(name=choice.label, size=format_size(choice.size_bytes)),
             body=body,
@@ -994,9 +994,13 @@ class MigratePages:
         self.experimental_group.set_visible(any(offer.experimental for offer in offers))
         for offer in offers:
             row = Adw.ActionRow(title=GLib.markup_escape_text(offer.title), activatable=True)
-            # The rule's line first, then what the catalog says about it.
-            subtitle = "\n".join(line for line in (offer.subtitle, offer.description) if line)
-            row.set_subtitle(GLib.markup_escape_text(subtitle))
+            # The rule's line first, then what the catalog says about it,
+            # then the code name in small print.
+            subtitle = GLib.markup_escape_text("\n".join(line for line in (offer.subtitle, offer.description) if line))
+            if offer.code_name:
+                small = f"<small>{GLib.markup_escape_text(offer.code_name)}</small>"
+                subtitle = f"{subtitle}\n{small}" if subtitle else small
+            row.set_subtitle(subtitle)
             if offer.emoji:
                 row.add_prefix(_label(offer.emoji, "title-3", wrap=False))
             if offer.experimental:

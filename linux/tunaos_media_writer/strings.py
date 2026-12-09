@@ -36,7 +36,7 @@ LINK_BUSY = _("Finish or cancel the current job, then open the link again.")
 
 # Step 2: destination
 DESTINATION_TITLE = _("Choose a USB Stick")
-CELL_IMAGE = _("Installer image: {digest}")
+CELL_IMAGE = _("Installer image: {image}")
 DRIVES_GROUP = _("USB Sticks")
 DRIVES_GROUP_DESCRIPTION = _("Everything on the USB stick you pick will be erased")
 NO_DRIVES_TITLE = _("Plug In a USB Stick")
@@ -48,7 +48,7 @@ SAVE_DIALOG_TITLE = _("Save the installer file")
 ERASE_HEADING = _("Erase {name} ({size})?")
 ERASE_BODY = _("Everything on it will be deleted.")
 ERASE_BODY_CONTENTS = _("{summary}. Everything on it will be deleted.")
-ERASE_CELL = _("The installer image is {digest}.")
+ERASE_CELL = _("The installer image is {image}.")
 ERASE = _("Erase")
 CANCEL = _("Cancel")
 DRIVE_FALLBACK_NAME = _("USB drive")
@@ -169,10 +169,14 @@ MIGRATE_NOT_BOOTC = _("This computer runs a system that cannot switch to Bluefin
 MIGRATE_PROBE_PERMISSION = _("Checking this computer needs your permission. Try again and confirm when asked.")
 MIGRATE_CHOOSE_TITLE = _("Choose a system")
 MIGRATE_CHOOSE_DESCRIPTION = _("This computer switches to the system you pick the next time it restarts.")
-# One system in the list (catalog/README.md "Display names"). A Bluefin
-# image: "Bluefin GNOME" over "Based on Fedora 44 · Bonito". Any other
-# product: "Bluefin" over "GNOME, based on Universal Blue (Fedora)".
+# One system in the list (catalog/README.md "Display names"). A TunaOS
+# image: "Bluefin GNOME (Fedora base)" over "Based on Fedora 44", with the
+# code name in small print. Any other product: "Bluefin" over "GNOME,
+# based on Universal Blue (Fedora)".
 OFFER_TITLE_TUNAOS = _("Bluefin {desktop}")
+# Two TunaOS images with one desktop: the short base tells them apart.
+OFFER_TITLE_TUNAOS_DISTINCT = _("Bluefin {desktop} ({base} base)")
+OFFER_CODE_NAME = _("Code name: {name}")
 OFFER_BASED_ON = _("Based on {base}")
 OFFER_PRODUCT_SUBTITLE = _("{desktop}, based on {base}")
 MIGRATE_NO_OFFERS = _("No Other Systems Available")
