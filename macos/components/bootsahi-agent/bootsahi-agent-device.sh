@@ -275,9 +275,6 @@ claim_partition_type() { # device wanted-type-guid role [check]
     return 0
 }
 
-# verify_target verifies a resolved target is safe to hand to a formatter, and
-# prints the evidence. #22's requirement: never format anything whose identity
-# and ownership have not been positively established.
 # verify_target_placement holds the checks of verify_target that do not read
 # a GPT type: not the active root, not mounted, not on a removable disk. The
 # Intel path runs it before it changes any type.
@@ -308,6 +305,9 @@ verify_target_placement() {
     return 0
 }
 
+# verify_target verifies a resolved target is safe to hand to a formatter, and
+# prints the evidence. #22's requirement: never format anything whose identity
+# and ownership have not been positively established.
 verify_target() {
     local target="$1" esp="$2" target_id tparent eparent sectors
     local tguid eguid removable
