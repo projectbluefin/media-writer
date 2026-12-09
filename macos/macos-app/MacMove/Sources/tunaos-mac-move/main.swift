@@ -6,6 +6,8 @@ import MacMoveCore
 //
 //   tunaos-mac-move profile [--drive-mode]      this Mac: profile + eligibility
 //   tunaos-mac-move classify FILE [--drive-mode] a saved profile: eligibility
+//   tunaos-mac-move plan FILE|--live --export-bytes N [--linux-bytes N] [--drive-mode]
+//                                               a dry-run space plan
 //   tunaos-mac-move raw DIR                     raw probe output, for fixtures
 
 func fail(_ message: String) -> Never {
@@ -107,5 +109,5 @@ case "raw":
     struct Raw: Encodable { var statuses: [String: Int32]; var sysctl: [String: String] }
     printJSON(Raw(statuses: statuses, sysctl: values))
 default:
-    fail("usage: tunaos-mac-move profile|classify FILE|raw DIR [--drive-mode]")
+    fail("usage: tunaos-mac-move profile|classify FILE|plan FILE|--live --export-bytes N|raw DIR [--drive-mode]")
 }

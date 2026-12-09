@@ -1,7 +1,7 @@
 name: macos-move
 
-# "Move this Mac to Linux", phase 1 (macos/docs/MIGRATION.md, issue #141):
-# the parts of the app side that hosted runners can prove with no real Mac.
+# "Move this Mac to Linux", phase 1: the parts of the app side that
+# hosted runners can prove with no real Mac.
 #
 #   core     MacMoveCore on Linux: the classifier, the planner and the
 #            parsers over fixtures. Fast, and catches a Darwin-only API in
@@ -11,9 +11,6 @@ name: macos-move
 #            The raw probe output is uploaded, so fixtures come from real
 #            runners and not from memory. Then the planner's dry run on
 #            the boot disk (read-only resize limits).
-#
-# The dockur/macos VM E2E is a different workflow, with its own
-# concurrency group (D19).
 
 permissions:
   contents: read
