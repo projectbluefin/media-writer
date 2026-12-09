@@ -145,6 +145,10 @@ func writeRecord(path string, r graduationRecord) error {
 	if err != nil {
 		return err
 	}
+	return plainWrite(path, data)
+}
+
+func plainWrite(path string, data []byte) error {
 	tmp := path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {

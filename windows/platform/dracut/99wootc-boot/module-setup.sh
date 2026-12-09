@@ -101,6 +101,11 @@ install() {
         inst_simple "$moddir/wootc-graduate" /usr/lib/wootc/wootc-graduate
         inst_simple "$moddir/wootc-graduate.service" "$unitdir/wootc-graduate.service"
         ln -sf "../wootc-graduate.service" "$wantsdir/wootc-graduate.service"
+        # The same binary moves /var after Windows is removed (stage 4).
+        if [[ -f "$moddir/wootc-varmove.service" ]]; then
+            inst_simple "$moddir/wootc-varmove.service" "$unitdir/wootc-varmove.service"
+            ln -sf "../wootc-varmove.service" "$wantsdir/wootc-varmove.service"
+        fi
     else
         dwarn "wootc-boot: no wootc-graduate in $moddir; this initramfs cannot move the system to its own partitions"
     fi

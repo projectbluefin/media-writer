@@ -19,3 +19,11 @@ func openExclusive(path string, flag int) (*os.File, error) { return os.OpenFile
 func mountFS(dev, fsType, dir string) error { return os.ErrInvalid }
 
 func unmountFS(dir string) error { return os.ErrInvalid }
+
+type linkXattrs struct{}
+
+func (linkXattrs) List(string) ([]string, error)      { return nil, os.ErrInvalid }
+func (linkXattrs) Get(string, string) ([]byte, error) { return nil, os.ErrInvalid }
+func (linkXattrs) Set(string, string, []byte) error   { return os.ErrInvalid }
+
+func varMoveMain() {}
