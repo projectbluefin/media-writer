@@ -100,6 +100,26 @@ class RemoveWindowsTests(unittest.TestCase):
         self.assertNotEqual(gui.remove_windows_progress({'stage': 'done'}),
                             gui.remove_windows_progress({'stage': 'var-armed'}))
 
+    def test_a_stopped_removal_says_why(self):
+        # After a refusal that a restart does not fix, the line gives the
+        # reason, not "restart to continue".
+        stopped = gui.remove_windows_progress({'stage': 'var-armed', 'reason': 'the reason from the engine'})
+        self.assertIn('the reason from the engine', stopped)
+        self.assertNotEqual(stopped, gui.remove_windows_progress({'stage': 'var-armed'}))
+
+    def test_the_offer_starts_when_the_one_day_wait_ends(self):
+        import datetime as dt
+        utc = dt.timezone.utc
+        at = '2026-12-07T08:00:00Z'
+        before, after = dt.datetime(2026, 12, 7, 7, 59, tzinfo=utc), dt.datetime(2026, 12, 7, 8, 0, tzinfo=utc)
+        waiting = {'offered': False, 'stage': '', 'reasons': ['wait'], 'offerAt': at}
+        self.assertFalse(gui.remove_windows_offered(waiting, now=before))
+        self.assertTrue(gui.remove_windows_offered(waiting, now=after))
+        self.assertTrue(gui.remove_windows_offered({'offered': True}))
+        for no in (None, {}, dict(waiting, reasons=['wait', 'another']), dict(waiting, stage='var-armed'),
+                   dict(waiting, offerAt='not a time'), dict(waiting, offerAt='2026-12-07T08:00:00')):
+            self.assertFalse(gui.remove_windows_offered(no, now=after), no)
+
     def test_the_destructive_button_waits_for_the_acknowledgement(self):
         src = GUI.read_text()
         body = src[src.index('def confirm_remove_windows'):src.index('def run_remove_windows')]

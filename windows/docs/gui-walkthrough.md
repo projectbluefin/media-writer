@@ -139,6 +139,9 @@ off until the person ticks the acknowledgement box. The removal runs through
 `pkexec` and asks for the administrator password each time. When the engine
 does not offer stage 4 yet, the app shows each reason.
 
+When the one-day wait is the last reason, the offer starts at the end of that
+day, without a restart. When a removal stops, the app shows why.
+
 No VM has shown this dialog (not run). The screenshot above shows the old
 plan screen. Keep Windows and a separate backup.
 

@@ -11,6 +11,7 @@
 #
 # Engine/parsing logic is isolated in GoNativeEngine so it can be smoke-tested
 # with no display:  wootc-go-native-gui --self-test
+import datetime
 import gettext
 import json
 import os
@@ -75,7 +76,33 @@ def remove_windows_progress(status):
         return None
     if stage == "done":
         return _("Windows is removed. Linux has the whole drive.")
+    reason = (status or {}).get("reason") or ""
+    if reason:
+        # A refusal that a restart does not fix (for example /var did not
+        # move after its tries): say why instead of asking for a restart.
+        return _("Removing Windows has stopped: {reason}").format(reason=reason)
     return _("Removing Windows is under way. Restart the computer to continue it.")
+
+
+def remove_windows_offered(status, now=None):
+    """True when the engine offers stage 4. The engine publishes its status
+    at boot; when the one-day wait was the only reason left, it gives the
+    time the offer starts (offerAt), so the offer need not wait for the next
+    boot. `run --confirm` checks everything again as root."""
+    if not status:
+        return False
+    if status.get("offered"):
+        return True
+    offer_at, reasons = status.get("offerAt"), status.get("reasons") or []
+    if not offer_at or len(reasons) != 1 or status.get("stage"):
+        return False
+    try:
+        at = datetime.datetime.fromisoformat(offer_at.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if at.tzinfo is None:
+        return False
+    return (now or datetime.datetime.now(datetime.timezone.utc)) >= at
 
 
 class GoNativeEngine:
@@ -350,7 +377,7 @@ def build_gui():
             progress = remove_windows_progress(rw)
             if progress:
                 p.append(self._chip(rw.get("stage") == "done", progress))
-            elif rw and rw.get("offered"):
+            elif remove_windows_offered(rw):
                 b = self._button(_("Remove Windows…"), "destructive-action")
                 b.connect("clicked", lambda *_a, rw=rw: self.confirm_remove_windows(rw))
                 p.append(b)
