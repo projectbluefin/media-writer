@@ -339,12 +339,20 @@ impl CoreMigrationConfig<'_> {
     }
 }
 
+/// Why the switch routes stop when bootc staged another image than the
+/// signed one (#399).
+const UNSIGNED_STAGED: &str =
+    "the staged deployment is not the signed image: remove it before you reboot";
+
 /// Stage `target_image` with `bootc switch` and verify via `bootc status
 /// --json` that the staged deployment is exactly the requested image. Shared
 /// by the OstreeDeploy and ImageSwap strategies — on both backends, `bootc
 /// switch` performs the native staging (3-way /etc merge, shared /var) and
 /// leaves the previous deployment as the rollback entry.
 pub fn stage_via_bootc_switch(target_image: &str) -> Result<()> {
+    // #399: check the signature before bootc pulls anything, then confirm
+    // below that bootc staged that digest.
+    let verified = crate::image_signature::verify_target_image(target_image)?;
     println!("Staging deployment of {target_image} via `bootc switch`...");
     let mut child = std::process::Command::new("bootc")
         .args(["switch", target_image])
@@ -373,6 +381,12 @@ pub fn stage_via_bootc_switch(target_image: &str) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("parsing bootc status json: {e}"))?;
     match staged_image_from_status(&json) {
         Some(img) if staged_image_matches(target_image, img) => {
+            if let Some(verified) = &verified {
+                let staged = staged_digest_from_status(&json);
+                verified
+                    .check_installed("the staged deployment", staged)
+                    .context(UNSIGNED_STAGED)?;
+            }
             println!("Staged deployment verified: {img}");
         }
         Some(img) => {
@@ -930,6 +944,14 @@ fn staged_image_from_status(status: &serde_json::Value) -> Option<&str> {
         .and_then(|v| v.as_str())
 }
 
+/// The manifest digest of the staged deployment from `bootc status --json`
+/// (`.status.staged.image.imageDigest`), if any.
+fn staged_digest_from_status(status: &serde_json::Value) -> Option<&str> {
+    status
+        .pointer("/status/staged/image/imageDigest")
+        .and_then(|v| v.as_str())
+}
+
 /// Whether the image bootc reports as staged is the one the user asked for.
 ///
 /// Compares by equality after stripping the transport prefix from both sides
@@ -1366,6 +1388,15 @@ mod tests {
             staged_image_from_status(&json),
             Some("ghcr.io/projectbluefin/bluefin:gts")
         );
+    }
+
+    #[test]
+    fn staged_digest_extracted_from_status_json() {
+        let image = serde_json::json!({"imageDigest": "sha256:ab"});
+        let json = serde_json::json!({"status": {"staged": {"image": image}}});
+        assert_eq!(staged_digest_from_status(&json), Some("sha256:ab"));
+        let empty = serde_json::json!({"status": {"staged": null}});
+        assert_eq!(staged_digest_from_status(&empty), None);
     }
 
     #[test]

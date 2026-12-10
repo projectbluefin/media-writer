@@ -360,6 +360,16 @@ because the standard `/etc` merge would carry your Fedora configuration
 onto openSUSE. Pass `--accept-cross-base` to migrate with the cross-family
 `/etc` policy instead. See "Cross-family targets" below.
 
+**Signature check.** Before any route stages a Project Bluefin image
+(`ghcr.io/projectbluefin/bluefin*`, `dakota*`, `utah*`), the tool checks the
+image's cosign signature. It uses the signer policy of the USB installer
+(`helper/internal/buildreq/signers.go`). It installs only the signed digest.
+An image without a valid signature, or another `projectbluefin` image that
+has no signer policy, stops the migration. Other images (for example
+`ublue-os` images or your own) get a warning and no check. The check covers
+the first installed image only. Later `bootc upgrade` runs use the container
+policy of the target image.
+
 To migrate to an image you built yourself instead of a published one, see
 [docs/local-images.md](docs/local-images.md). Serve it from a registry the
 machine can reach. An image that exists only in podman storage is not
