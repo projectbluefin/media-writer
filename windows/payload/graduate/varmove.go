@@ -89,7 +89,20 @@ func (v *varMove) run() error {
 		varDir := filepath.Join(v.e.WorkDir, "var")
 		return v.e.withMount(target, st.VarFS, varDir, func() error {
 			if err := emptyApartFromLostFound(varDir); err != nil {
-				return err
+				// proveTarget showed that this is the filesystem stage 4
+				// made for /var: its partition GUID and type, on the disk
+				// of the root, with the filesystem UUID stage 4 chose. So
+				// what it holds is an earlier copy that stopped (power
+				// lost, disk full, a difference). Without clearing it, every
+				// later try refuses, and stage 4 never finishes. A copy that
+				// finished records var-moved on the target: never clear that.
+				if movedOnTarget(varDir) {
+					return err
+				}
+				v.e.logf("the new /var holds a copy that did not finish; clearing it")
+				if err := clearApartFromLostFound(varDir); err != nil {
+					return fmt.Errorf("clear the copy that did not finish: %w", err)
+				}
 			}
 			v.e.logf("copying /var to %s", target)
 			if err := copyTree(oldVar, varDir, v.xattrs); err != nil {
@@ -184,6 +197,37 @@ func emptyApartFromLostFound(dir string) error {
 	for _, n := range names {
 		if n.Name() != "lost+found" {
 			return refuse("the new /var is not empty: it holds %s", n.Name())
+		}
+	}
+	return nil
+}
+
+// movedOnTarget reports whether the stage 4 record on the new /var says the
+// move finished.
+func movedOnTarget(varDir string) bool {
+	data, err := os.ReadFile(filepath.Join(varDir, "lib/wootc/remove-windows.json"))
+	if err != nil {
+		return false
+	}
+	var st rwState
+	if json.Unmarshal(data, &st) != nil {
+		return false
+	}
+	return stageIndex(st.Stage) >= stageIndex("var-moved")
+}
+
+// clearApartFromLostFound removes everything in dir except lost+found.
+func clearApartFromLostFound(dir string) error {
+	names, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if n.Name() == "lost+found" {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, n.Name())); err != nil {
+			return err
 		}
 	}
 	return nil

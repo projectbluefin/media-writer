@@ -68,6 +68,14 @@ func removeWindowsMain(args []string) int {
 	}
 	r := &removeWindows{Sys: execSystem{}, Now: time.Now, Out: os.Stdout,
 		Drive: *e2e && os.Getenv("WOOTC_E2E_DRIVE") == "1"}
+	if args[0] == "boot" || args[0] == "run" {
+		// These run as root; the Linux app cannot run status itself.
+		defer func() {
+			if err := r.publishStatus(); err != nil {
+				fmt.Fprintln(os.Stderr, "remove-windows: status file:", err)
+			}
+		}()
+	}
 	switch args[0] {
 	case "status":
 		st, err := r.status()

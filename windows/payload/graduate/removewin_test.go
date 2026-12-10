@@ -594,6 +594,103 @@ func TestWinREAlreadyDeletedResumes(t *testing.T) {
 	}
 }
 
+// After Windows is gone, a /var move that does not happen is armed again at
+// most rwVarRetriesMax times. Then the removal stops with a reason and no
+// restart, so the computer cannot restart forever; Linux keeps /var on root.
+func TestVarMoveIsArmedAgainOnlyALimitedNumberOfTimes(t *testing.T) {
+	fx := newRWFixture(t)
+	fx.r.Drive = true
+	if err := fx.r.run(true); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	writeFile(t, fx.path("proc/cmdline"), []byte("root=UUID=x rw\n"))
+	fx.mountinfo(mRoot)
+	if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	// Every boot from here: /var is still on root.
+	for i := 1; i <= rwVarRetriesMax; i++ {
+		if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
+			t.Fatalf("try %d: %v", i, err)
+		}
+		if s := fx.state(); s.VarRetries != i || s.Stage != "var-armed" {
+			t.Fatalf("try %d: state %+v", i, s)
+		}
+	}
+	os.Remove(fx.path("esp/EFI/wootc/grubenv"))
+	err := fx.r.run(false)
+	var r refusal
+	if !errors.As(err, &r) || errors.Is(err, errRebootRequired) || !strings.Contains(r.msg, "did not move") {
+		t.Fatalf("not a refusal without restart: %v", err)
+	}
+	if _, err := os.Stat(fx.path("esp/EFI/wootc/grubenv")); !os.IsNotExist(err) {
+		t.Fatal("the move was armed again after the limit")
+	}
+	if s := fx.state(); s.Stage != "var-armed" || !strings.Contains(s.Reason, "did not move") {
+		t.Fatalf("state %+v", s)
+	}
+	// /var that moved after all still continues.
+	fx.mountinfo(mRoot, "8:7 /var xfs /dev/vda7")
+	if err := fx.r.run(false); err != nil {
+		t.Fatalf("a late move did not continue: %v", err)
+	}
+}
+
+// Stage 4 is only offered, and only runs, on a disk with one Windows: with a
+// second one, the MSR or WinRE found by type could be the other's.
+func TestOnlyADiskWithOneWindowsIsOffered(t *testing.T) {
+	cases := map[string]part{
+		"a second Windows data partition": {typeBasicData, "aaaaaaaa-0000-0000-0000-000000000009", 285000, 5000},
+		"a second MSR":                    {typeMSR, "eeeeeeee-0000-0000-0000-000000000019", 285000, 5000},
+		"a second WinRE":                  {typeWinRE, "eeeeeeee-0000-0000-0000-000000000029", 285000, 5000},
+	}
+	for name, extra := range cases {
+		t.Run(name, func(t *testing.T) {
+			fx := newRWFixture(t)
+			fx.boots(3, fx.now.Add(-25*time.Hour))
+			fx.parts = append(fx.parts, extra)
+			fx.writeDisk()
+			st, err := fx.r.status()
+			if err != nil || st.Offered || !strings.Contains(strings.Join(st.Reasons, ";"), "only from a disk with one Windows") {
+				t.Fatalf("offered on a disk with two Windows: %+v %v", st, err)
+			}
+			if err := fx.r.run(true); err == nil || errors.Is(err, errRebootRequired) {
+				t.Fatalf("started: %v", err)
+			}
+			if _, err := os.Stat(fx.path(rwStateFile)); !os.IsNotExist(err) {
+				t.Fatal("a refused start saved a state")
+			}
+			if len(fx.sys.calls) != 0 {
+				t.Fatalf("tools ran: %v", fx.sys.calls)
+			}
+		})
+	}
+}
+
+// The Linux app runs as the desktop user: it reads the status that root
+// publishes, which every user can read.
+func TestPublishedStatusIsTheStatusAndReadableByEveryone(t *testing.T) {
+	fx := newRWFixture(t)
+	fx.boots(3, fx.now.Add(-25*time.Hour))
+	if err := fx.r.publishStatus(); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(fx.path(rwStatusFile))
+	if err != nil || fi.Mode().Perm() != 0o644 {
+		t.Fatalf("status file %v %v", fi, err)
+	}
+	data, _ := os.ReadFile(fx.path(rwStatusFile))
+	var got rwStatus
+	if err := json.Unmarshal(data, &got); err != nil || !got.Offered || got.NativeBoots != 3 {
+		t.Fatalf("published %s", data)
+	}
+	want, _ := fx.r.status()
+	wantJSON, _ := json.Marshal(want)
+	if string(data) != string(wantJSON) {
+		t.Fatalf("published %s, status %s", data, wantJSON)
+	}
+}
+
 func TestConversionMustLeaveNothingFromWindows(t *testing.T) {
 	fx := newRWFixture(t)
 	fx.r.Drive = true

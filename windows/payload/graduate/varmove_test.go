@@ -107,6 +107,30 @@ func TestVarMoveCopiesVarAndAddsItToFstab(t *testing.T) {
 	}
 }
 
+// A copy that stopped (power lost, disk full) leaves files on the partition
+// that stage 4 made. The next try clears them and copies again; without that,
+// every later try refused and stage 4 restarted the computer forever.
+func TestVarMoveClearsACopyThatDidNotFinish(t *testing.T) {
+	fx, v, _ := varMoveFixture(t)
+	fx.tools.trees[fx.dev("vda2")] = map[string]string{
+		"home/alice/Documents/half.txt": "from the copy that stopped",
+		"lost+found/keep":               "fsck",
+	}
+	if err := v.run(); err != nil {
+		t.Fatalf("%v\n%s", err, strings.Join(fx.logs, "\n"))
+	}
+	newVar := fx.tools.files[fx.dev("vda2")]
+	if newVar["home/alice/Documents/a.txt"] != "from Windows" {
+		t.Fatalf("/var was not copied: %v", newVar)
+	}
+	if _, ok := newVar["home/alice/Documents/half.txt"]; ok {
+		t.Fatal("the copy that did not finish is still there")
+	}
+	if newVar["lost+found/keep"] != "fsck" {
+		t.Fatal("lost+found was cleared")
+	}
+}
+
 // wootc-varmove.service runs only on a boot armed with wootc.varmove=. Even
 // then, without the confirmed state file it copies nothing.
 func TestVarMoveWithoutStateDoesNothing(t *testing.T) {
@@ -135,8 +159,9 @@ func TestVarMoveRefusals(t *testing.T) {
 		"target filesystem is not the one stage 4 made": func(fx *fixture, v *varMove) {
 			writeFile(t, fx.dev("vda2"), xfsImage(t, "12345678-1234-4234-8234-123456789abc", 2*mib, 0))
 		},
-		"target not empty": func(fx *fixture, v *varMove) {
-			fx.tools.trees[fx.dev("vda2")] = map[string]string{"someone/else": "x"}
+		"target holds a finished move": func(fx *fixture, v *varMove) {
+			moved, _ := json.Marshal(rwState{SchemaVersion: 1, Stage: "var-moved"})
+			fx.tools.trees[fx.dev("vda2")] = map[string]string{"lib/wootc/remove-windows.json": string(moved), "home/x": "x"}
 		},
 	}
 	for name, change := range cases {

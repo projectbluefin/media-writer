@@ -50,6 +50,10 @@ const (
 	rwRecordCopy  = "/var/lib/wootc/linux-graduation.json"
 	rwRoomCopy    = "/var/lib/wootc/linux-room.json"
 	rwHostInstall = "/run/initramfs/wootc-host/wootc/install"
+	// rwStatusFile is the status for the Linux app, which runs as the
+	// desktop user and cannot read the GPT or the state file. Every user can
+	// read it; it holds no secret.
+	rwStatusFile = "/run/wootc-remove-windows-status.json"
 
 	typeBasicData = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
 	typeMSR       = "e3c9e316-0b5c-4db8-817d-f92df00215ae"
@@ -57,7 +61,10 @@ const (
 	typeESP       = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
 	rwBootsNeeded = 3
-	rwWaitNeeded  = 24 * time.Hour
+	// rwVarRetriesMax limits how often a /var move that did not happen is
+	// armed again (each try is a restart).
+	rwVarRetriesMax = 3
+	rwWaitNeeded    = 24 * time.Hour
 
 	exitRebootRequired = 10
 )
@@ -96,8 +103,10 @@ type rwState struct {
 	VarPartUUID string   `json:"varPartUuid,omitempty"`
 	VarFSUUID   string   `json:"varFsUuid,omitempty"`
 	VarFS       string   `json:"varFs,omitempty"`
-	Converted   []string `json:"converted,omitempty"`
-	Reason      string   `json:"reason,omitempty"`
+	// VarRetries counts how often verifyVar armed the /var move again.
+	VarRetries int      `json:"varRetries,omitempty"`
+	Converted  []string `json:"converted,omitempty"`
+	Reason     string   `json:"reason,omitempty"`
 }
 
 type nativeBoot struct {
@@ -290,6 +299,23 @@ func windowsParts(t gptTable, room roomReceipt, root rootInfo) (win []rwPart, wi
 	if _, ok := t.find(room.BootPartitionGUID); !ok || root.PartUUID != room.RootPartitionGUID {
 		return nil, nil, errors.New("the running root is not the root partition of the room")
 	}
+	// Only a disk with one Windows: on a disk with a second Windows (or a
+	// data partition of the Windows type), the MSR and WinRE found by type
+	// could belong to it, and the dialog does not list partitions.
+	var nData, nMSR, nWinRE int
+	for _, e := range t.Entries {
+		switch e.Type {
+		case typeBasicData:
+			nData++
+		case typeMSR:
+			nMSR++
+		case typeWinRE:
+			nWinRE++
+		}
+	}
+	if nData > 1 || nMSR > 1 || nWinRE > 1 {
+		return nil, nil, fmt.Errorf("the disk has %d Windows data, %d MSR and %d WinRE partitions; Windows can be removed only from a disk with one Windows and no other Windows data partition", nData, nMSR, nWinRE)
+	}
 	foundC := false
 	for _, e := range t.Entries {
 		p := rwPart{Number: e.Number, Unique: e.Unique, Type: e.Type, FirstLBA: e.FirstLBA, LastLBA: e.LastLBA}
@@ -392,6 +418,28 @@ func (r *removeWindows) offerReasons(s *rwState, ms []mountEntry, st *rwStatus) 
 		}
 	}
 	return reasons
+}
+
+// publishStatus writes what `status --json` says to rwStatusFile, for the
+// Linux app. wootc-remove-windows.service writes it on every boot, and each
+// run writes it when it ends: the status changes only then.
+func (r *removeWindows) publishStatus() error {
+	st, err := r.status()
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	path := r.p(rwStatusFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := plainWrite(path, data); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o644)
 }
 
 // bootStep is `remove-windows boot`, run by wootc-remove-windows.service on
@@ -1012,7 +1060,18 @@ func (r *removeWindows) verifyVar(s *rwState) (string, error) {
 		}
 	}
 	// The one-time copy did not run (for example GRUB could not keep the
-	// variable): arm it again.
+	// variable), or it refused: arm it again, but not without limit. Each
+	// try is a restart, and Windows is already gone, so a copy that keeps
+	// refusing must not restart the computer forever. After the limit,
+	// Linux keeps /var on the root partition, which works, and the removal
+	// stops with the reason.
+	if s.VarRetries >= rwVarRetriesMax {
+		return "", refuse("/var did not move to its own partition after %d tries; Linux keeps /var on the root partition (journalctl -u wootc-varmove)", s.VarRetries+1)
+	}
+	s.VarRetries++
+	if err := r.saveState(s); err != nil {
+		return "", err
+	}
 	if err := r.armVarMove(s); err != nil {
 		return "", err
 	}
