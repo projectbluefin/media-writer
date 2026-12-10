@@ -23,8 +23,15 @@ REQUIRED = {
 # run's integrity split (tests/e2e/lib/gui-native.sh).
 # user-data-second-boot: the BitLocker cell's second Phase-2 boot, where the
 # bridge must unlock C: again with the recovery key (#279).
+# linux-room-made and linux-room-returned: the "Replace Windows" stage 1
+# proof (media-writer#35, run-e2e.sh --replace-windows); linux-graduated,
+# linux-graduated-windows-return, linux-native-boot, linux-room-kept and
+# linux-uninstall-kept: its
+# stage 3 proof on the same run (lib/linux-graduation.sh).
 OPTIONAL = {'gui-install', 'native-shell', 'native-shell-unelevated', 'native-engine-elevated',
-            'user-data-second-boot'}
+            'user-data-second-boot', 'linux-room-made', 'linux-room-returned',
+            'linux-graduated', 'linux-graduated-windows-return', 'linux-native-boot', 'linux-room-kept',
+            'linux-uninstall-kept'}
 DOMAINS = {'runner', 'infrastructure', 'product'}
 
 

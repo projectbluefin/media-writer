@@ -1,6 +1,6 @@
 # AGENTS.md: agent guide for tuna-os/media-writer
 
-TunaOS Media Writer is one repository for every way onto TunaOS: an app for each
+Bluefin Media Writer is one repository for every way onto TunaOS: an app for each
 operating system, the browser ISO builder and the migration engine.
 [`README.md`](README.md) lists the directories and the status.
 
@@ -35,6 +35,8 @@ look at it first.
 - A claim counts only with a run id and with pictures that you opened. Mark each
   unproven item as unproven. Use "proven", "unproven" and "not run".
 - Every PR review follows the rubric in [`docs/review-rubric.md`](docs/review-rubric.md).
+- [`SECURITY-AI.md`](SECURITY-AI.md) summarizes the agent safeguards and the
+  private security report channel.
 - A publish needs the owner's explicit OK for each request. This covers
   `release.yml`, `windows-release.yml`, `windows-winget-publish.yml` and
   `bootc-migrate-release.yml`.

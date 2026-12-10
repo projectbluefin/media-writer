@@ -20,6 +20,21 @@
 set -Eeuo pipefail
 log() { printf '[wootc-wsl-bridge] %s\n' "$*" >&2; }
 
+# Helpers are installed in /var/usrlocal/bin. /usr/local is not always a link
+# to it (yellowfin ships a real /usr/local directory), so add the directory to
+# PATH. A helper that is already on PATH keeps precedence.
+WOOTC_HELPER_DIR="${WOOTC_HELPER_DIR:-/var/usrlocal/bin}"
+case ":${PATH:-}:" in
+    *":$WOOTC_HELPER_DIR:"*) ;;
+    *) PATH="${PATH:+$PATH:}$WOOTC_HELPER_DIR" ;;
+esac
+export PATH
+
+base="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+# shellcheck source=lib/wootc-chooser.sh
+source "$base/$( [[ -f "$base/lib/wootc-chooser.sh" ]] && echo lib || echo ../lib/wootc )/wootc-chooser.sh"
+
+
 name="${1:?usage: wootc-wsl-bridge <winuser> [linuxuser]}"
 target="${2:-$name}"
 home=$(getent passwd "$target" | cut -d: -f6 2>/dev/null || echo "")
@@ -33,15 +48,9 @@ for candidate in "$base/lib/wootc_import_safety.py" \
 done
 [[ -n "$library" ]] || { log "safe import library is not installed"; exit 1; }
 # Respect the migration chooser: skip this category if the user turned it off.
-if command -v wootc-selection >/dev/null 2>&1; then
-    _sel_rc=0
-    wootc-selection "$target" wsl >/dev/null 2>&1 || _sel_rc=$?
-    # rc 1 = the user turned it off. Anything else (helper missing/unrunnable)
-    # fails OPEN: never silently drop a migration because a helper broke.
-    if [ "$_sel_rc" -eq 1 ]; then
-        log "wsl: skipped (turned off in the migration chooser)"
-        exec python3 "$library" wsl "$name" "$target"
-    fi
+if ! chooser "$target" wsl; then
+    log "wsl: skipped (turned off in the migration chooser)"
+    exec python3 "$library" wsl "$name" "$target"
 fi
 
 

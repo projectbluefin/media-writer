@@ -133,16 +133,21 @@ func createNativePipe(name string, source *nativeProcessPeer) (windows.Handle, e
 }
 
 // connectNativePipe bounds the kernel connection wait and drains cancellation
-// before releasing OVERLAPPED/event memory. Closing a connection later cancels
-// its own IO; no broad process or pipe-name cleanup is used.
+// before releasing OVERLAPPED/event memory. The OVERLAPPED structure is pinned
+// on the heap so goroutine stack movement cannot change its address while the
+// kernel holds it for a pending ConnectNamedPipe IRP. Closing a connection
+// later cancels its own IO; no broad process or pipe-name cleanup is used.
 func connectNativePipe(ctx context.Context, pipe windows.Handle) error {
 	event, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {
 		return err
 	}
 	defer windows.CloseHandle(event)
-	overlapped := windows.Overlapped{HEvent: event}
-	err = windows.ConnectNamedPipe(pipe, &overlapped)
+	overlapped := &windows.Overlapped{HEvent: event}
+	var pinner runtime.Pinner
+	pinner.Pin(overlapped)
+	defer pinner.Unpin()
+	err = windows.ConnectNamedPipe(pipe, overlapped)
 	if err == nil || errors.Is(err, windows.ERROR_PIPE_CONNECTED) {
 		return nil
 	}
@@ -152,18 +157,18 @@ func connectNativePipe(ctx context.Context, pipe windows.Handle) error {
 	var transferred uint32
 	for {
 		if err := ctx.Err(); err != nil {
-			_ = windows.CancelIoEx(pipe, &overlapped)
-			_ = windows.GetOverlappedResult(pipe, &overlapped, &transferred, true)
+			_ = windows.CancelIoEx(pipe, overlapped)
+			_ = windows.GetOverlappedResult(pipe, overlapped, &transferred, true)
 			return err
 		}
 		state, err := windows.WaitForSingleObject(event, 50)
 		if err != nil {
-			_ = windows.CancelIoEx(pipe, &overlapped)
-			_ = windows.GetOverlappedResult(pipe, &overlapped, &transferred, true)
+			_ = windows.CancelIoEx(pipe, overlapped)
+			_ = windows.GetOverlappedResult(pipe, overlapped, &transferred, true)
 			return err
 		}
 		if state == windows.WAIT_OBJECT_0 {
-			return windows.GetOverlappedResult(pipe, &overlapped, &transferred, false)
+			return windows.GetOverlappedResult(pipe, overlapped, &transferred, false)
 		}
 	}
 }

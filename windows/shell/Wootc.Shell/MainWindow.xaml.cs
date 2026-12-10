@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.UI;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -62,10 +63,16 @@ public sealed partial class MainWindow : Window, IE2EDriveView
     public MainWindow()
     {
         InitializeComponent();
+        // Mica where Windows supports it (Windows 11). Older Windows keeps
+        // the plain theme background; Mica is never a prerequisite.
+        if (MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
         AppsDisclosure.Text = ConsumerConfiguration.AppsDisclosure;
         PreviewStatus.Text = MigrateFlow.Intro;
         SystemIntro.Text = MigrateFlow.SystemIntro;
         AccountIntro.Text = MigrateFlow.AccountIntro;
+        LinuxReplaceWindows.Content = MigrateFlow.ReplaceWindowsChoice;
+        AutomationProperties.SetName(LinuxReplaceWindows, MigrateFlow.ReplaceWindowsChoice);
+        LinuxReplaceWindowsDetail.Text = MigrateFlow.ReplaceWindowsDetail;
         foreach (var (step, title, page) in new[] { (SystemStep, SystemTitle, MigratePage.System), (AccountStep, AccountTitle, MigratePage.Account), (ReviewStep, ReviewTitle, MigratePage.Review) })
         { step.Text = MigrateFlow.Step(page); title.Text = MigrateFlow.Title(page); }
         SystemNextButton.Content = MigrateFlow.Next;
@@ -94,7 +101,13 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         Title = $"{brand.ProductName} — Preview";
         ProductName.Text = brand.ProductName;
         DistributionName.Text = brand.Name;
-        ApplyBrand(brand, BrandTheme.From(brand));
+        var brandTheme = BrandTheme.From(brand);
+        ApplyBrand(brand, brandTheme);
+        // The system setting can change while the window is open. A desktop
+        // app has no CoreWindow, so AccessibilitySettings.HighContrastChanged
+        // throws on subscribe (0x80070490); UISettings.ColorValuesChanged is
+        // raised when high contrast turns on or off and works without one.
+        uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!closing) { ResetPalette(); ApplyBrand(brand, brandTheme); } });
         writer = CreateWriter();
         policy = RegistryPolicySource.ReadMachinePolicy(OrganizationPolicy.PolicyKey(brandJson));
         // A bluefin-media-writer:// link (the setup registers the scheme and
@@ -158,10 +171,10 @@ public sealed partial class MainWindow : Window, IE2EDriveView
     {
         ShowModeChoice(MigrateModeChoice, MediaWriterText.MigrateMode(brand.Name), modes.MigrateAvailable);
         ShowModeChoice(WriteModeChoice, MediaWriterText.WriteMode, modes.WriteAvailable);
-        PolicyNotice.Text = PolicyText.Managed;
-        PolicyNotice.Visibility = policy.IsManaged ? Visibility.Visible : Visibility.Collapsed;
-        PolicyLinkRefusal.Text = modes.LinkRefusal;
-        PolicyLinkRefusal.Visibility = modes.LinkRefusal.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        PolicyNotice.Message = PolicyText.Managed;
+        PolicyNotice.IsOpen = policy.IsManaged;
+        PolicyLinkRefusal.Message = modes.LinkRefusal;
+        PolicyLinkRefusal.IsOpen = modes.LinkRefusal.Length != 0;
         bool turnedOff = modes.Initial == ShellMode.TurnedOff;
         PolicyTurnedOff.Text = turnedOff ? PolicyText.AppTurnedOff(brand.ProductName) : "";
         PolicyTurnedOff.Visibility = turnedOff ? Visibility.Visible : Visibility.Collapsed;
@@ -184,7 +197,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
     private void ApplyBrand(Branding brand, BrandTheme theme)
     {
         string palette = "system";
-        if (new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) palette = "high-contrast";
+        if (highContrast) palette = "high-contrast";
         else if (theme.HasPalette)
         {
             ApplyPalette(theme);
@@ -226,6 +239,37 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         }
     }
 
+    private TextBlock[] BrandedText => new[] { ProductName, DistributionName, PolicyTurnedOff, PreviewStatus, StatusTitle, StatusBody, SystemStep, SystemTitle, SystemIntro, SystemProblem, AccountStep, AccountTitle, AccountIntro, LinuxReplaceWindowsDetail, InstallBlockedReason, ReviewStep, ReviewTitle, InstallGateStatus, ManageNote, InstallRecoveryText, ConnectionStatus, StartupRouteText, StartupObservations };
+
+    // The lightweight-styling keys that feed AccentButtonStyle's states for
+    // every accent button (Next, Install, Restart now) in the card.
+    private static readonly string[] AccentFillKeys = { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed" };
+    private static readonly string[] AccentLabelKeys = { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" };
+
+    // What ApplyPalette set, so ResetPalette undoes only that.
+    private bool groundApplied;
+    private bool accentApplied;
+
+    // Undo ApplyPalette so the system palette shows again. Clearing the local
+    // values lets the XAML styles' theme resources apply, and those follow
+    // later theme and high contrast changes.
+    private void ResetPalette()
+    {
+        if (groundApplied)
+        {
+            BrandRoot.ClearValue(Panel.BackgroundProperty);
+            BrandRoot.RequestedTheme = ElementTheme.Default;
+            BrandCard.ClearValue(Border.BackgroundProperty);
+            foreach (var block in BrandedText) block.ClearValue(TextBlock.ForegroundProperty);
+            groundApplied = false;
+        }
+        if (accentApplied)
+        {
+            foreach (string key in AccentFillKeys.Concat(AccentLabelKeys)) BrandRoot.Resources.Remove(key);
+            accentApplied = false;
+        }
+    }
+
     private void ApplyPalette(BrandTheme theme)
     {
         static SolidColorBrush Brush(BrandColor color) => new(ColorHelper.FromArgb(255, color.R, color.G, color.B));
@@ -235,21 +279,16 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             BrandRoot.Background = Brush(background);
             BrandCard.Background = Brush(theme.Card!.Value);
             var text = Brush(theme.Text!.Value);
-            foreach (var block in new[] { ProductName, DistributionName, PolicyNotice, PolicyTurnedOff, PolicyLinkRefusal, PreviewStatus, StatusTitle, StatusBody,
-                SystemStep, SystemTitle, SystemIntro, SystemProblem, AccountStep, AccountTitle, AccountIntro, InstallBlockedReason, ReviewStep, ReviewTitle, InstallGateStatus,
-                ManageNote, InstallRecoveryText, ConnectionStatus, StartupRouteText, StartupObservations })
-                block.Foreground = text;
+            foreach (var block in BrandedText) block.Foreground = text;
+            groundApplied = true;
         }
         if (theme.Accent is { } accent)
         {
-            // Lightweight styling: these keys feed AccentButtonStyle's states
-            // for every accent button (Next, Install, Restart now) in the card.
             var fill = Brush(accent);
             var label = Brush(theme.AccentText!.Value);
-            foreach (string key in new[] { "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed", "AccentButtonBorderBrush", "AccentButtonBorderBrushPointerOver", "AccentButtonBorderBrushPressed" })
-                BrandRoot.Resources[key] = fill;
-            foreach (string key in new[] { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" })
-                BrandRoot.Resources[key] = label;
+            foreach (string key in AccentFillKeys) BrandRoot.Resources[key] = fill;
+            foreach (string key in AccentLabelKeys) BrandRoot.Resources[key] = label;
+            accentApplied = true;
         }
     }
 
@@ -338,6 +377,12 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             FixedDiskSizeText.Visibility = observed.FixedDiskSizeGb is null ? Visibility.Collapsed : Visibility.Visible;
             LinuxEncryption.SelectedItem = LinuxEncryption.Items.OfType<Microsoft.UI.Xaml.Controls.ComboBoxItem>().Single(item => (string)item.Tag == observed.Encryption);
             LinuxWindowsLook.IsChecked = observed.WindowsLook;
+            LinuxReplaceWindows.IsChecked = false;
+            // The engine offers "Replace Windows" only where its policy allows
+            // it (install_policy.go); it refuses the plan otherwise.
+            var replaceOffered = snapshot.Policy.ReplaceWindowsOffered ? Visibility.Visible : Visibility.Collapsed;
+            LinuxReplaceWindows.Visibility = replaceOffered;
+            LinuxReplaceWindowsDetail.Visibility = replaceOffered;
             RenderApps(observed);
             ConfigurationObservation.Text = $"Catalogue: {snapshot.CatalogueSource}; channel: {snapshot.Policy.Channel}; storage: {snapshot.StorageStatus}; installation authorization: unavailable";
             ConfigurationObservation.Visibility = Visibility.Visible;
@@ -383,7 +428,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         LinuxUsername.Text = ""; LinuxHostname.Text = "";
         LinuxPassword.Password = ""; LinuxPasswordConfirmation.Password = ""; LinuxLuksPassphrase.Password = "";
 
-        LinuxEncryption.SelectedItem = null; LinuxDiskSize.Value = double.NaN; LinuxWindowsLook.IsChecked = false;
+        LinuxEncryption.SelectedItem = null; LinuxDiskSize.Value = double.NaN; LinuxWindowsLook.IsChecked = false; LinuxReplaceWindows.IsChecked = false;
         ImageFacts.Text = ""; StorageFacts.Text = ""; InstallBlockedReason.Text = "";
         _ = DiscardInstallGrantAsync();
     }
@@ -413,6 +458,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         configuration.Encryption = (LinuxEncryption.SelectedItem as Microsoft.UI.Xaml.Controls.ComboBoxItem)?.Tag as string ?? "";
         configuration.LuksPassphrase = LinuxLuksPassphrase.Password;
         configuration.WindowsLook = LinuxWindowsLook.IsChecked == true;
+        configuration.ReplaceWindows = LinuxReplaceWindows.IsChecked == true;
         foreach (var box in AppChoices.Children.OfType<CheckBox>())
             configuration.SelectApp((string)box.Tag, box.IsChecked == true);
         ImageFacts.Text = configuration.SelectedImage is null ? "Choose an observed image" :
@@ -454,9 +500,14 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         int index = 0;
         foreach (var image in MigrateFlow.Ordered(model.Images))
         {
-            var text = new StackPanel { Spacing = 2, Padding = new Thickness(0, 6, 0, 6) };
-            text.Children.Add(new TextBlock { Text = MigrateFlow.ImageTitle(image), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            text.Children.Add(new TextBlock { Text = MigrateFlow.ImageDetail(image), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+            var text = new StackPanel { Spacing = 4, Padding = new Thickness(0, 8, 0, 8) };
+            text.Children.Add(new TextBlock { Text = MigrateFlow.ImageTitle(image), Style = TextStyle("BodyStrongTextBlockStyle") });
+            // No Foreground inside a list item: it would break the selected
+            // state in high contrast, where the line keeps full contrast.
+            text.Children.Add(new TextBlock { Text = MigrateFlow.ImageDetail(image), Style = TextStyle("BodyTextBlockStyle"), Opacity = highContrast ? 1 : 0.8 });
+            // The code name in small print (catalog/README.md "Display names").
+            if (MigrateFlow.ImageCodeName(image) is { Length: > 0 } codeName)
+                text.Children.Add(new TextBlock { Text = codeName, Style = TextStyle("CaptionTextBlockStyle"), Opacity = highContrast ? 1 : 0.7 });
             if (!image.Admitted) text.Children.Add(new TextBlock { Text = image.AdmissionBlockedReason, TextWrapping = TextWrapping.Wrap });
             var item = new ListViewItem { Content = text, Tag = image };
             AutomationProperties.SetAutomationId(item, $"ImageChoice{index++}");
@@ -571,8 +622,12 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             ProgressSteps.Children.Clear();
             foreach (var step in progress.Steps)
             {
-                var item = new TextBlock { Text = step.Label, Opacity = step.State == InstallStepState.Pending ? 0.6 : 1 };
-                if (step.State == InstallStepState.Active) item.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                var item = new TextBlock { Text = step.Label, Style = TextStyle(step.State switch
+                {
+                    InstallStepState.Pending => "SecondaryBodyTextBlockStyle",
+                    InstallStepState.Active => "BodyStrongTextBlockStyle",
+                    _ => "BodyTextBlockStyle",
+                }) };
                 AutomationProperties.SetHelpText(item, step.State.ToString());
                 ProgressSteps.Children.Add(item);
             }
@@ -585,10 +640,11 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             DoneWarnings.Children.Clear();
             for (int index = 0; index < progress.Warnings.Count; index++)
             {
-                var warning = new TextBlock
+                var warning = new InfoBar
                 {
-                    Text = "Hardware compatibility warning: " + progress.Warnings[index],
-                    TextWrapping = TextWrapping.Wrap
+                    Title = "Hardware compatibility warning",
+                    Message = progress.Warnings[index],
+                    Severity = InfoBarSeverity.Warning, IsOpen = true, IsClosable = false,
                 };
                 AutomationProperties.SetAutomationId(warning, $"DoneWarning{index}");
                 DoneWarnings.Children.Add(warning);
@@ -599,7 +655,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             DoneMok.Visibility = mok is null ? Visibility.Collapsed : Visibility.Visible;
             DoneHardwareWarnings.Children.Clear();
             foreach (string warning in progress.HardwareWarnings)
-                DoneHardwareWarnings.Children.Add(new TextBlock { Text = warning, TextWrapping = TextWrapping.Wrap });
+                DoneHardwareWarnings.Children.Add(new InfoBar { Message = warning, Severity = InfoBarSeverity.Warning, IsOpen = true, IsClosable = false });
             DoneWayBack.Text = MigrateFlow.WayBack(brand);
             DoneSaveWork.Text = InstallProgressText.SaveWork;
             RebootNowButton.IsEnabled = state == InstallGateState.Finished;
@@ -715,7 +771,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         var dialog = new ContentDialog
         {
             Title = "Ready to install", Content = lines, PrimaryButtonText = disclosure.Action, CloseButtonText = disclosure.Cancel,
-            DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot,
+            DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot, Style = DialogStyle,
         };
         AutomationProperties.SetAutomationId(dialog, "InstallConfirmation");
         InstallButton.IsEnabled = false;
@@ -742,7 +798,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         foreach (var line in view.Lines)
         {
             var block = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap };
-            if (line.Id == "VMTitle") { block.FontSize = 20; block.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; }
+            if (line.Id == "VMTitle") { block.Style = TextStyle("SubtitleTextBlockStyle"); AutomationProperties.SetHeadingLevel(block, AutomationHeadingLevel.Level2); }
             AutomationProperties.SetAutomationId(block, line.Id);
             VMLines.Children.Add(block);
         }
@@ -804,7 +860,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             var dialog = new ContentDialog
             {
                 Content = new TextBlock { Text = VMText.ForceStopConfirm, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "OK", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot,
+                PrimaryButtonText = ActionVerb(VMText.ForceStop), CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot, Style = DialogStyle,
             };
             AutomationProperties.SetAutomationId(dialog, "VMForceStopConfirmation");
             return await dialog.ShowAsync() == ContentDialogResult.Primary;
@@ -844,8 +900,8 @@ public sealed partial class MainWindow : Window, IE2EDriveView
                 continue;
             }
             var block = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap };
-            if (line.Id is "ManageTitle" or "RecoveryTitle") { block.FontSize = 20; block.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; }
-            else if (line.Id is "ManageCardTitle" or "ManageInstalledTitle" or "RecoverySafe" or "RecoveryBootState") block.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            if (line.Id is "ManageTitle" or "RecoveryTitle") { block.Style = TextStyle("SubtitleTextBlockStyle"); AutomationProperties.SetHeadingLevel(block, AutomationHeadingLevel.Level2); }
+            else if (line.Id is "ManageCardTitle" or "ManageInstalledTitle" or "RecoverySafe" or "RecoveryBootState") block.Style = TextStyle("BodyStrongTextBlockStyle");
             AutomationProperties.SetAutomationId(block, line.Id);
             MaintenanceLines.Children.Add(block);
         }
@@ -862,13 +918,13 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         {
             var button = new Button { Content = action.Label, IsEnabled = action.Enabled };
             AutomationProperties.SetAutomationId(button, action.Id);
-            string id = action.Id;
-            button.Click += (_, _) => Maintenance_Click(id);
+            string id = action.Id, label = action.Label;
+            button.Click += (_, _) => Maintenance_Click(id, label);
             MaintenanceButtons.Children.Add(button);
         }
     }
 
-    private async void Maintenance_Click(string id)
+    private async void Maintenance_Click(string id, string label)
     {
         bool recovery = controller.Route == StartupRoute.Recovery;
         switch (id)
@@ -910,10 +966,11 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         string? question = MaintenanceText.Confirmation(grant, recovery, brand);
         if (question is not null)
         {
+            // The primary button names the action, as the button that opened it does.
             var dialog = new ContentDialog
             {
                 Content = new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap },
-                PrimaryButtonText = "OK", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot,
+                PrimaryButtonText = ActionVerb(label), CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Content.XamlRoot, Style = DialogStyle,
             };
             AutomationProperties.SetAutomationId(dialog, "MaintenanceConfirmation");
             if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -960,6 +1017,25 @@ public sealed partial class MainWindow : Window, IE2EDriveView
         RenderPage();
         RenderVM();
     }
+
+    // A style of the Windows type ramp, or of this window, for text made in code.
+    private Style TextStyle(string key) =>
+        (Style)(RootScroll.Resources.TryGetValue(key, out object? local) ? local : Application.Current.Resources[key]);
+
+    // A ContentDialog made in code needs the WinUI default style, or it
+    // shows the older dialog template.
+    private static Style DialogStyle => (Style)Application.Current.Resources["DefaultContentDialogStyle"];
+
+    // A dialog button repeats the label of the button that opened it,
+    // without the ellipsis that says a dialog follows.
+    private static string ActionVerb(string label) => label.TrimEnd('…', '.', ' ');
+
+    // Kept in a field: a WinRT UISettings only raises ColorValuesChanged
+    // while the object that subscribed is still alive.
+    private readonly Windows.UI.ViewManagement.UISettings uiSettings = new();
+    private readonly Windows.UI.ViewManagement.AccessibilitySettings accessibility = new();
+
+    private bool highContrast => accessibility.HighContrast;
 
     private static void Show(UIElement element, bool shown) => element.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1155,6 +1231,7 @@ public sealed partial class MainWindow : Window, IE2EDriveView
             LinuxDiskSize.Value = model.DiskSizeGb;
             LinuxEncryption.SelectedItem = LinuxEncryption.Items.OfType<ComboBoxItem>().Single(item => (string)item.Tag == model.Encryption);
             LinuxWindowsLook.IsChecked = model.WindowsLook;
+            LinuxReplaceWindows.IsChecked = model.ReplaceWindows;
             foreach (var box in AppChoices.Children.OfType<CheckBox>())
                 box.IsChecked = model.IsAppSelected((string)box.Tag);
         }

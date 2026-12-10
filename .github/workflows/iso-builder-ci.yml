@@ -216,7 +216,7 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.15"
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
       # The justfile/recipe/cleanup contract tests drive the real `just`;
@@ -451,7 +451,7 @@ jobs:
           name: engine
           path: iso-builder/app/public/
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: "npm"
@@ -631,7 +631,7 @@ jobs:
           name: engine
           path: iso-builder/app/public/
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         timeout-minutes: 5
         with:
           node-version: 26
@@ -912,7 +912,7 @@ jobs:
           name: engine
           path: iso-builder/app/public/
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         if: needs.full-gpu-build.result != 'success'
         timeout-minutes: 5
         with:
@@ -1400,7 +1400,15 @@ jobs:
 
   deploy:
     needs: [e2e, wasm]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Opt-in gate (#109): this repository holds no CLOUDFLARE_API_TOKEN, and
+    # the checked-in wrangler configs are not ready: the app config has no
+    # custom domain until an owned host is chosen (#186), and the relay config
+    # still targets the legacy relay.tunaos.org. An unconditional deploy
+    # failed every push to main and, once credentials exist, could publish to
+    # domains this project does not own. A maintainer enables it by setting the
+    # repository variable ISO_BUILDER_DEPLOY_ENABLED=true after the wrangler
+    # configs and secrets are intentional.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.ISO_BUILDER_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

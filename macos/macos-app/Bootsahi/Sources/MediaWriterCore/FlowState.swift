@@ -207,7 +207,7 @@ public struct FlowState: Equatable, Sendable {
 
     // 4. Done
     public var outcome: Outcome?
-    /// Helper log for "Show details" (stderr + `log` events of the last job).
+    /// Helper log for "Show Details" (stderr + `log` events of the last job).
     public var log = ""
 
     /// macOS cannot boot these images (Apple Silicon) or is the wrong place to
@@ -371,6 +371,10 @@ public struct FlowState: Equatable, Sendable {
             }
             guard let target = catalog.targets.first(where: { $0.id == link.target }) else {
                 linkError = Strings.linkUnknownTarget
+                return nil
+            }
+            guard link.cell.isEmpty || LaunchLink.cellInNamespace(link.cell, image: target.image) else {
+                linkError = Strings.linkInvalid
                 return nil
             }
             platform = target.platform

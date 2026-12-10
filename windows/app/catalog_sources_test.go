@@ -19,7 +19,7 @@ func TestEmbeddedCatalogStatusesAreReviewed(t *testing.T) {
 		t.Fatal(embeddedCatalogErr)
 	}
 	wantStatuses := map[string]string{
-		"bluefin": "green", "dakota": "experimental", "dakota-nvidia": "green",
+		"bluefin": "green", "dakota": "experimental", "dakota-nvidia": "experimental",
 		"dakota-gaming": "experimental", "dakota-nvidia-gaming": "experimental",
 		"yellowfin-gnome": "green",
 		"yellowfin-kde": "green", "bonito-gnome": "green", "bonito-kde": "green",

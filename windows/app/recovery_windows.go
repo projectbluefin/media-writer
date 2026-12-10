@@ -55,6 +55,11 @@ func runRecoverStartup() error {
 		return nil // nothing armed
 	}
 
+	// Task repair must not prevent the verdict or one-shot disarm.
+	if err := ensureRecoveryTasks(); err != nil {
+		fmt.Fprintf(os.Stderr, "reconciling recovery tasks at startup: %v\n", err)
+	}
+
 	if !ok {
 		ls = LifecycleState{State: StateArmed}
 	}
@@ -337,9 +342,70 @@ func unregisterRecoveryTasks() error {
 	return nil
 }
 
+// ensureRecoveryTasks repairs missing or path-drifted tasks only while an
+// install is armed and the staged executable matches its recorded hash.
+func ensureRecoveryTasks() error {
+	armed, err := readArmedJSON()
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("reading armed.json: %w", err)
+	}
+	if armed.StorageDrive != "" {
+		setStorageDrive(armed.StorageDrive)
+	}
+	stagedExe := filepath.Join(wootcDir(), "install", stagedEngineName)
+	if _, err := os.Stat(stagedExe); err != nil {
+		return fmt.Errorf("staged recovery executable is unavailable: %w", err)
+	}
+	if armed.ExeHash != "" {
+		h, err := hashFile(stagedExe)
+		if err != nil {
+			return fmt.Errorf("hashing the staged recovery executable: %w", err)
+		}
+		if h != armed.ExeHash {
+			return fmt.Errorf("staged recovery executable hash mismatch: refusing to reconcile recovery tasks")
+		}
+	}
+	var failures []string
+	for _, spec := range recoveryTaskSpecs(stagedExe) {
+		if err := reconcileRecoveryTask(spec); err != nil {
+			failures = append(failures, err.Error())
+		}
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("recovery task reconciliation incomplete: %s", strings.Join(failures, "; "))
+	}
+	return nil
+}
+
+func reconcileRecoveryTask(spec recoveryTaskIdentity) error {
+	actual, err := queryRecoveryTask(spec.Name)
+	if err != nil {
+		return err
+	}
+	switch recoveryTaskRepairFor(actual, spec) {
+	case recoveryTaskRepairNone:
+		return nil
+	case recoveryTaskRepairRegister:
+		return registerScheduledTask(spec)
+	case recoveryTaskRepairReregister:
+		if err := removeScheduledTask(spec); err != nil {
+			return err
+		}
+		return registerScheduledTask(spec)
+	default:
+		return fmt.Errorf("scheduled task %q exists but is not the expected recovery task; leaving it in place", spec.Name)
+	}
+}
+
 // runRecoverPrompt displays the recovery prompt on user logon when an actionable
 // verdict exists.
 func runRecoverPrompt() error {
+	if err := ensureRecoveryTasks(); err != nil {
+		fmt.Fprintf(os.Stderr, "reconciling recovery tasks at logon: %v\n", err)
+	}
 	v, err := readRecoveryVerdict()
 	if err != nil {
 		if os.IsNotExist(err) {

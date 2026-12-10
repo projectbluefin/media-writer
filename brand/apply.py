@@ -9,8 +9,8 @@ To make your own Media Writer, edit brand/brand.json, run this script and
 commit the result (brand/README.md). The script replaces every value of the
 previous brand (by default `git show HEAD:brand/brand.json`) with the new one
 in the files of SURFACE, and renames files whose path holds the app ID or the
-URL scheme. It never touches copyright or licence lines: a fork keeps the
-original notices.
+URL scheme. It never touches copyright or licence lines, or lines marked
+`<!-- brand:keep -->`: a fork keeps the original notices and historical names.
 
 --check fails when a value of brand.json is missing from its surface (the
 file was edited without running this script), or when a distinctive brand
@@ -159,7 +159,7 @@ def read_text(path: Path) -> str | None:
 
 def rewrite(text: str, sub) -> str:
     lines = text.splitlines(keepends=True)
-    return "".join(line if NOTICE.search(line) else sub(line) for line in lines)
+    return "".join(line if NOTICE.search(line) or "<!-- brand:keep -->" in line else sub(line) for line in lines)
 
 
 def apply(old: dict, new: dict, files: list[str]) -> list[str]:

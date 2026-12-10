@@ -2712,6 +2712,8 @@ QGAEOF
     # Required by file/Steam/office importers even if optional ESP tooling fails.
     install -D -m644 /usr/lib/wootc/migration/lib/wootc_import_safety.py \
         "$DEPLOY_ROOT/var/usrlocal/lib/wootc/wootc_import_safety.py"
+    install -D -m644 /usr/lib/wootc/migration/lib/wootc-chooser.sh \
+        "$DEPLOY_ROOT/var/usrlocal/lib/wootc/wootc-chooser.sh"
     install -m755 /usr/lib/wootc/migration/wootc-copy-windows-documents \
         "$DEPLOY_ROOT/var/usrlocal/bin/wootc-copy-windows-documents"
     # Nothing the running system needs may go under $DEPLOY_ROOT/usr: on a
@@ -2794,6 +2796,12 @@ QGAEOF
     # every Phase-2 boot by wootc-mount-user-dirs. /var/usrlocal, not /usr:
     # composefs-sealed images hide deployer writes under /usr at runtime.
     mig_opt 755 wootc-developer-bridge "$DEPLOY_ROOT/var/usrlocal/bin/wootc-developer-bridge"
+    # Game inventory (#79, stage 1): read-only report of non-Steam games, run
+    # per user on every Phase-2 boot by wootc-mount-user-dirs.
+    mig_opt 755 wootc-games-bridge "$DEPLOY_ROOT/var/usrlocal/bin/wootc-games-bridge"
+    # Every lib/*.py is in the initramfs (module-setup.sh stages the folder).
+    install -D -m644 /usr/lib/wootc/migration/lib/wootc_games.py \
+        "$DEPLOY_ROOT/var/usrlocal/lib/wootc/wootc_games.py"
     # Wi-Fi migration (§4.6): the bridge needs python3 + nmcli, so it runs on
     # first boot (oneshot service), not in this minimal initramfs. Stage the
     # exported profiles into the deployment; the bridge imports then shreds them.
@@ -3506,9 +3514,21 @@ BLSEOF
 # wootc Phase 2 — boot installed system from root.disk
 set default=0
 set timeout=5
+# One-time move to the "Replace Windows" partitions (media-writer#35, the
+# same hook as payload/migration/wootc-esp-sync).
+set wootc_graduate_args=""
+if [ -f /EFI/wootc/grubenv ]; then
+    load_env -f /EFI/wootc/grubenv wootc_graduate
+fi
+if [ -n "\${wootc_graduate}" ]; then
+    set wootc_graduate_args="wootc.graduate=\${wootc_graduate}"
+    set wootc_graduate=""
+    save_env -f /EFI/wootc/grubenv wootc_graduate
+    set default=0
+fi
 
 menuentry "${DISTRO_NAME}" {
-    linux /EFI/wootc/phase2-vmlinuz ${ROOT_OPTIONS} loop=/wootc/disks/root.disk wootc.host_uuid=${HOST_UUID} ${PHASE2_CONSOLE_FULL} ${PHASE2_KARGS}
+    linux /EFI/wootc/phase2-vmlinuz ${ROOT_OPTIONS} loop=/wootc/disks/root.disk wootc.host_uuid=${HOST_UUID} ${PHASE2_CONSOLE_FULL} ${PHASE2_KARGS} \${wootc_graduate_args}
     initrd /EFI/wootc/phase2-initramfs.img
 }
 

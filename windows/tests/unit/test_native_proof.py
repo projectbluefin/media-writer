@@ -1,5 +1,6 @@
 """Synthetic unit inputs test rejection logic, never GUI acceptance evidence."""
 import contextlib
+import copy
 import importlib.util
 import io
 import os
@@ -120,6 +121,37 @@ class NativeProducerTests(unittest.TestCase):
                 native.validate_summary(directory, record_path)
             record['current']['bridge']['matchedUsers'] = 2
             native.save(record_path, record)
+            with self.assertRaises(ValueError):
+                native.validate_summary(directory, record_path)
+
+    def test_summary_shows_first_boot_bridge_after_a_folder_conversion(self):
+        # Run 47392299250 converted a folder after the recorded first boot.
+        with tempfile.TemporaryDirectory() as name:
+            directory = Path(name)
+            fixture(directory)
+            facts = native.load(directory / 'installed-boot-observation.json')
+            boot = dict(kernel=facts['kernel'], bootId=facts['bootId'],
+                        image={'sourceRef': facts['sourceImage']}, writtenAt=facts['capturedAt'])
+            record = dict(persisted=dict(boot, bridge=dict(boundFolders=2, matchedUsers=1, bitlockerUnlocked=False)),
+                          current=dict(boot, bridge=dict(boundFolders=1, matchedUsers=1, bitlockerUnlocked=False)))
+            record_path = directory / 'live-record.json'
+            native.save(record_path, record)
+            with contextlib.redirect_stdout(io.StringIO()):
+                native.validate_summary(directory, record_path)
+            for field, value in (('boundFolders', 3), ('boundFolders', -1),
+                                 ('matchedUsers', 2), ('bitlockerUnlocked', True)):
+                changed = copy.deepcopy(record)
+                changed['current']['bridge'][field] = value
+                native.save(record_path, changed)
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    native.validate_summary(directory, record_path)
+            native.save(record_path, record)
+            uia_path = directory / 'installed-boot-summary.uia.json'
+            uia = native.load(uia_path)
+            for control in uia['controls']:
+                if control['automationId'] == 'InstalledBootBridge':
+                    control['value'] = 'boundFolders=1;matchedUsers=1;bitlockerUnlocked=false'
+            native.save(uia_path, uia)
             with self.assertRaises(ValueError):
                 native.validate_summary(directory, record_path)
 

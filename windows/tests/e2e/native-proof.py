@@ -114,11 +114,26 @@ def validate(directory, section):
     print('Validated native proof: ' + section)
 
 
+def summary_bridge(record):
+    """Compare the live bridge to the first-boot record shown in the summary."""
+    current = record['current']['bridge']
+    persisted = record.get('persisted')
+    if persisted is None:
+        return current
+    first = persisted['bridge']
+    if (first['matchedUsers'] != current['matchedUsers']
+            or first['bitlockerUnlocked'] != current['bitlockerUnlocked']
+            or not 0 <= current['boundFolders'] <= first['boundFolders']):
+        raise ValueError('Live Linux bridge differs from the first-boot record beyond conversions')
+    return first
+
+
 def validate_summary(directory, record_path):
     """Non-soak native acceptance: actual UIA against retained live Linux facts."""
     context = load(directory / 'context.json')
-    current = load(record_path)['current']
-    bridge = current['bridge']
+    record = load(record_path)
+    current = record['current']
+    bridge = summary_bridge(record)
     expected = {
         'InstalledBootSource': current['image'].get('sourceRef') or current['image']['ref'],
         'InstalledBootKernel': current['kernel'],

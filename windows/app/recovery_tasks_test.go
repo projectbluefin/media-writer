@@ -95,3 +95,44 @@ func TestRecoveryTaskIdentityMatchesOnlyOwnedTask(t *testing.T) {
 		})
 	}
 }
+
+func TestRecoveryTaskRepairFor(t *testing.T) {
+	expected := recoveryTaskIdentity{
+		Name: "wootc-recovery", Executable: `C:\wootc\install\wootc.exe`,
+		Arguments: "recover --startup", Principal: "SYSTEM", PrincipalSID: "S-1-5-18",
+		RunLevel: "Highest", Trigger: "MSFT_TaskBootTrigger", ActionCount: 1, TriggerCount: 1,
+	}
+	if got := recoveryTaskRepairFor(nil, expected); got != recoveryTaskRepairRegister {
+		t.Fatalf("missing task: got %v", got)
+	}
+	tests := []struct {
+		name   string
+		mutate func(*recoveryTaskIdentity)
+		want   recoveryTaskRepair
+	}{
+		{"matching", nil, recoveryTaskRepairNone},
+		{"normalized", func(a *recoveryTaskIdentity) { a.Executable = `"c:\WOOTC\INSTALL\wootc.exe"` }, recoveryTaskRepairNone},
+		{"old package path", func(a *recoveryTaskIdentity) { a.Executable = `C:\Program Files\WindowsApps\old\wootc.exe` }, recoveryTaskRepairReregister},
+		{"old drive", func(a *recoveryTaskIdentity) { a.Executable = `D:\wootc\install\wootc.exe` }, recoveryTaskRepairReregister},
+		{"arguments", func(a *recoveryTaskIdentity) { a.Executable = `D:\wootc.exe`; a.Arguments = "recover --prompt" }, recoveryTaskRepairRefuse},
+		{"principal", func(a *recoveryTaskIdentity) {
+			a.Executable = `D:\wootc.exe`
+			a.Principal = "Users"
+			a.PrincipalSID = "S-1-5-32-545"
+		}, recoveryTaskRepairRefuse},
+		{"trigger", func(a *recoveryTaskIdentity) { a.Trigger = "MSFT_TaskLogonTrigger" }, recoveryTaskRepairRefuse},
+		{"extra action", func(a *recoveryTaskIdentity) { a.Executable = `D:\wootc.exe`; a.ActionCount = 2 }, recoveryTaskRepairRefuse},
+		{"extra trigger", func(a *recoveryTaskIdentity) { a.TriggerCount = 2 }, recoveryTaskRepairRefuse},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			actual := expected
+			if tt.mutate != nil {
+				tt.mutate(&actual)
+			}
+			if got := recoveryTaskRepairFor(&actual, expected); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

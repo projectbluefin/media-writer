@@ -92,13 +92,13 @@ jobs:
       # ownership? Needs root for losetup. No Mac required — all the
       # destructive risk lives on the Linux side.
       - name: Install disk-test dependencies
-        run: sudo apt-get install -y gdisk
+        run: sudo apt-get install -y gdisk dosfstools
       # Build the EXACT fisherman the bootstrap image ships, so the disk test can
       # run fisherman's own `validate` against the recipe we generate. Every
       # other assertion about that recipe is our opinion of what fisherman
       # accepts — which is precisely how the `vfat` defect survived: it looked
       # right to us and was never shown to the real consumer.
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: "1.27"
       - name: Build the pinned fisherman
@@ -142,7 +142,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
                       /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
           df -h /
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: "1.27"
       - name: Build the pinned fisherman

@@ -144,8 +144,8 @@ Error kinds with extra fields:
 ## Opening the app on a target
 
 The website opens a Media Writer on the image the visitor picked. That is a
-GUI contract, not a helper subcommand; all three apps implement it the same
-way.
+GUI contract, not a helper subcommand; all three apps implement the target
+link the same way, including the cell-link checks below.
 
 ```
 bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64
@@ -174,8 +174,15 @@ bluefin-media-writer://build?target=yellowfin%3Agnome%3Alinux%2Famd64
   `bluefin-media-writer://build` with exactly one `target`; an id not shaped
   `base:desktop:os/arch[/variant]` (lower-case `a-z 0-9 . _ -`); an id the
   catalog does not offer; any link while a build or write is running.
-- Cell links add three refusals: more than one `cell` or `digest`; a
-  `digest` without `cell`; a `digest` that is not `sha256:` plus 64 hex digits.
+- Every app refuses a cell link with: more than one `cell` or
+  `digest`; a `digest` without `cell`; a `digest` that is not `sha256:` plus
+  64 hex digits; a `cell` that is not a registry reference (`host/path:tag` or
+  `host/path@sha256:…`, lower-case host, no `..`); a `cell` outside the
+  registry and organization of the catalog's own image for that target. A
+  `build-request.json` cell obeys the same shape and namespace rules, under
+  the registry and organization of the image the request names; the helper
+  checks it before it stages anything. In the Linux app step 2 and the erase
+  prompt show the cell's name, then its digest when the link pins one.
 
 | | Scheme registration | A link while the app runs |
 |---|---|---|
@@ -200,6 +207,7 @@ the app assets) and `signing.json`:
 `linux-aarch64` is present only when that bundle is. The website shows
 "first launch: right-click → Open" (macOS) / "More info → Run anyway"
 (Windows) only for `adhoc` / `unsigned`.
+The site tells users to check the download against the published SHA-256 checksum first.
 
 The values record what the platform jobs actually did, never secret presence:
 `macos-bootsahi-app-build.yml` uploads an artifact named `signing-macos` holding
