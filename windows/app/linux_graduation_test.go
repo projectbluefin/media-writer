@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +33,7 @@ func TestGiveBackRefusesWhileLinuxRunsFromTheRoom(t *testing.T) {
 		{"unreadable record", nil, errors.New("access denied"), true, false, true},
 		{"copy interrupted", testGraduationRecord("copying"), nil, true, false, false},
 		{"copy failed", testGraduationRecord("failed"), nil, true, false, false},
+		{"move refused, nothing written", testGraduationRecord("refused"), nil, true, false, false},
 		{"graduated", testGraduationRecord("graduated"), nil, true, false, true},
 		{"graduated, remove Linux", testGraduationRecord("graduated"), nil, true, true, false},
 		{"unknown state", testGraduationRecord("done"), nil, true, false, true},
@@ -161,5 +164,191 @@ func TestHeadlessGraduateArmsAndReports(t *testing.T) {
 	}
 	if code := headlessGraduate([]string{"-no-such-flag"}); code != 2 {
 		t.Fatalf("a bad flag exited %d", code)
+	}
+}
+
+// The E2E reads this exit code: "kept the partitions" must mean this refusal,
+// not any failure of uninstall (run 47502546559 passed on an ACL refusal).
+func TestLinuxInRoomRefusalIsIdentifiable(t *testing.T) {
+	err := linuxRoomGiveBackCheck(testLinuxRoomReceipt(), testGraduationRecord("graduated"), nil, true, false)
+	if !errors.Is(fmt.Errorf("wrapped: %w", err), ErrLinuxInRoom) || exitLinuxInRoom == 1 || exitLinuxInRoom == 0 {
+		t.Fatalf("refusal %v is not identifiable", err)
+	}
+	other := linuxRoomGiveBackCheck(testLinuxRoomReceipt(), nil, errors.New("access denied"), true, false)
+	if errors.Is(other, ErrLinuxInRoom) {
+		t.Fatal("an unreadable record reads as a graduated system")
+	}
+}
+
+func TestGraduationRecordWithBootFilesystemDecodes(t *testing.T) {
+	r := testLinuxRoomReceipt()
+	data := []byte(`{"schemaVersion":1,"state":"graduated","bootPartitionGuid":"` + r.BootPartitionGUID + `","rootPartitionGuid":"` +
+		r.RootPartitionGUID + `","filesystem":"xfs","bootFilesystem":"ext4","sourceBootUuid":"a","sourceRootUuid":"b","nativeBootUuid":"c","nativeRootUuid":"d"}`)
+	if rec, err := decodeLinuxGraduationRecord(data); err != nil || rec.BootFilesystem != "ext4" {
+		t.Fatalf("%+v %v", rec, err)
+	}
+}
+
+// After the move, a plain uninstall would delete the boot entry and
+// EFI\wootc that start Linux. Every uninstall refuses unless the person
+// chose to give the space back and remove Linux (-remove-partition
+// -remove-linux); -remove-linux alone does not delete the room and must
+// still refuse.
+func TestEveryUninstallRefusesWhileLinuxRunsFromTheRoom(t *testing.T) {
+	room := testLinuxRoomReceipt()
+	read := func() (LinuxRoomReceipt, error) { return room, nil }
+	graduated := func(r LinuxRoomReceipt) error {
+		return linuxRoomGiveBackCheck(r, testGraduationRecord("graduated"), nil, true, false)
+	}
+	for _, opts := range []UninstallOptions{
+		{},
+		{RemovePartition: true},
+		{RemoveLinux: true},
+		{DeleteRootDisk: true, RemoveLinux: true},
+	} {
+		if err := guardLinuxInRoom(read, graduated, opts); !errors.Is(err, ErrLinuxInRoom) {
+			t.Fatalf("uninstall %+v over a graduated room was not refused: %v", opts, err)
+		}
+	}
+	if err := guardLinuxInRoom(read, graduated, UninstallOptions{RemovePartition: true, RemoveLinux: true}); err != nil {
+		t.Fatalf("giving the space back with -remove-linux was refused: %v", err)
+	}
+	armedMissingRecord := func(r LinuxRoomReceipt) error {
+		return linuxRoomGiveBackCheck(r, nil, os.ErrNotExist, true, false)
+	}
+	if err := guardLinuxInRoom(read, armedMissingRecord, UninstallOptions{RemoveLinux: true}); err == nil {
+		t.Fatal("-remove-linux without -remove-partition bypassed an armed room with a missing record")
+	}
+	if err := guardLinuxInRoom(read, armedMissingRecord, UninstallOptions{RemovePartition: true, RemoveLinux: true}); err != nil {
+		t.Fatalf("-remove-partition -remove-linux over an armed room with a missing record was refused: %v", err)
+	}
+	for _, state := range []string{"failed", "refused"} {
+		noLinux := func(r LinuxRoomReceipt) error {
+			return linuxRoomGiveBackCheck(r, testGraduationRecord(state), nil, true, false)
+		}
+		if err := guardLinuxInRoom(read, noLinux, UninstallOptions{}); err != nil {
+			t.Fatalf("a %s room without Linux in it blocked uninstall: %v", state, err)
+		}
+	}
+	none := func() (LinuxRoomReceipt, error) { return LinuxRoomReceipt{}, os.ErrNotExist }
+	if err := guardLinuxInRoom(none, graduated, UninstallOptions{}); err != nil {
+		t.Fatalf("a PC without a room blocked uninstall: %v", err)
+	}
+	unsafe := func() (LinuxRoomReceipt, error) { return LinuxRoomReceipt{}, errors.New("not a regular file") }
+	for _, opts := range []UninstallOptions{{}, {RemoveLinux: true}} {
+		if err := guardLinuxInRoom(unsafe, graduated, opts); err == nil || errors.Is(err, ErrLinuxInRoom) {
+			t.Fatalf("an unsafe room record with %+v: %v", opts, err)
+		}
+	}
+}
+
+func TestHeadlessUninstallExitsWithLinuxInRoomCode(t *testing.T) {
+	defer func(saved func(context.Context, UninstallOptions) error) {
+		uninstallWithFn = saved
+	}(uninstallWithFn)
+
+	var got UninstallOptions
+	uninstallWithFn = func(_ context.Context, opts UninstallOptions) error {
+		got = opts
+		return guardLinuxInRoom(
+			func() (LinuxRoomReceipt, error) { return testLinuxRoomReceipt(), nil },
+			func(r LinuxRoomReceipt) error {
+				return linuxRoomGiveBackCheck(r, testGraduationRecord("graduated"), nil, true, false)
+			},
+			opts,
+		)
+	}
+	if code := headlessUninstall(nil); code != exitLinuxInRoom {
+		t.Fatalf("plain uninstall exited %d, want %d", code, exitLinuxInRoom)
+	}
+	if got.RemoveLinux || got.RemovePartition {
+		t.Fatalf("unexpected options on plain uninstall: %+v", got)
+	}
+	if code := headlessUninstall([]string{"-remove-partition"}); code != exitLinuxInRoom || !got.RemovePartition || got.RemoveLinux {
+		t.Fatalf("uninstall -remove-partition exited %d with opts %+v, want %d", code, got, exitLinuxInRoom)
+	}
+	if code := headlessUninstall([]string{"-remove-linux"}); code != exitLinuxInRoom || !got.RemoveLinux || got.RemovePartition {
+		t.Fatalf("uninstall -remove-linux exited %d with opts %+v, want %d", code, got, exitLinuxInRoom)
+	}
+	if code := headlessUninstall([]string{"-remove-partition", "-remove-linux"}); code != 0 || !got.RemovePartition || !got.RemoveLinux {
+		t.Fatalf("uninstall -remove-partition -remove-linux exited %d with opts %+v", code, got)
+	}
+
+	uninstallWithFn = func(_ context.Context, _ UninstallOptions) error {
+		return fmt.Errorf("wrapped: %w", ErrLinuxInRoom)
+	}
+	if code := headlessUninstall(nil); code != exitLinuxInRoom {
+		t.Fatalf("wrapped ErrLinuxInRoom exited %d, want %d", code, exitLinuxInRoom)
+	}
+
+	uninstallWithFn = func(_ context.Context, _ UninstallOptions) error {
+		return errors.New("other uninstall failure")
+	}
+	if code := headlessUninstall(nil); code != 1 {
+		t.Fatalf("other failure exited %d, want 1", code)
+	}
+}
+
+// Run 47532598187: after the native boot the root partition was larger than
+// its receipt, and the final give-back refused ("Linux room root size
+// changed"). Only a room recorded as graduated may be checked with growth.
+func TestOnlyAGraduatedRoomMayHaveGrown(t *testing.T) {
+	room := testLinuxRoomReceipt()
+	if !recordShowsGraduated(room, testGraduationRecord("graduated")) {
+		t.Fatal("a graduated record of this room was not recognised")
+	}
+	for _, state := range []string{"copying", "failed", "refused"} {
+		if recordShowsGraduated(room, testGraduationRecord(state)) {
+			t.Fatalf("a %s record allowed growth", state)
+		}
+	}
+	other := room
+	other.RootPartitionGUID = "66666666-6666-6666-6666-666666666666"
+	if recordShowsGraduated(other, testGraduationRecord("graduated")) {
+		t.Fatal("a record of other partitions allowed growth")
+	}
+	if recordShowsGraduated(room, []byte("{")) {
+		t.Fatal("a corrupt record allowed growth")
+	}
+	if strings.Contains(linuxRoomLocationCall(false), "AllowGrowth") ||
+		strings.Contains(linuxRoomRemovalCall(true, false), "AllowGrowth") ||
+		strings.Contains(linuxRoomRemovalCall(false, false), "AllowGrowth") {
+		t.Fatal("a room that never graduated is checked with growth")
+	}
+	if !strings.HasSuffix(linuxRoomLocationCall(true), " -AllowGrowth") ||
+		linuxRoomRemovalCall(true, true) != "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent -DeferExtension -AllowGrowth" ||
+		linuxRoomRemovalCall(false, true) != "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent -AllowGrowth" {
+		t.Fatal("a graduated room is not checked with growth")
+	}
+	// The policy script accepts the switch on both functions.
+	policy, err := os.ReadFile("partition-policy-linux-room.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(policy), "[switch]$AllowGrowth") != 2 {
+		t.Fatal("partition-policy-linux-room.ps1 does not take -AllowGrowth on both functions")
+	}
+}
+
+func TestFinishedGiveBackClearsTheGraduatedMarker(t *testing.T) {
+	path := filepath.Join(t.TempDir(), linuxRoomReceiptName)
+	receipt := testLinuxRoomReceipt()
+	for _, suffix := range []string{"", ".removal", ".deleted", linuxGraduatedMark} {
+		if err := persistNewLinuxRoomReceipt(path+suffix, receipt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(path string) (LinuxRoomReceipt, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return LinuxRoomReceipt{}, err
+		}
+		return decodeLinuxRoomReceipt(data)
+	}
+	if err := finalizeLinuxRoomRemoval(path, receipt, read, os.Remove); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path + linuxGraduatedMark); !os.IsNotExist(err) {
+		t.Fatalf("graduated marker remains: %v", err)
 	}
 }
