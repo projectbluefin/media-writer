@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import protocol, strings
+from . import launch, protocol, strings
 from .catalog import Catalog, Target
 from .protocol import Drive
 
@@ -94,6 +94,12 @@ class Source:
             base += f"|cell:{self.cell}"
         return base
 
+    @property
+    def cell_text(self) -> str:
+        """The prepared image as the pages show it: where it comes from,
+        and its digest when the link or the request pins one."""
+        return f"{self.cell} ({self.digest})" if self.digest else self.cell
+
     def build_args(self) -> list[str]:
         if self.cell:
             return ["--cell", self.cell]
@@ -117,6 +123,7 @@ class Source:
         Raises ValueError when data does not look like one."""
         if not isinstance(data, dict) or not isinstance(data.get("image"), str) or not data["image"]:
             raise ValueError("not a build request")
+        image = data["image"]
         if data.get("schemaVersion") != 1:
             raise ValueError("unsupported build request version")
         options = data.get("options") if isinstance(data.get("options"), dict) else {}
@@ -127,6 +134,10 @@ class Source:
             name = os.path.splitext(os.path.basename(path))[0] + ".iso"
         cell = data.get("cell") if isinstance(data.get("cell"), str) else ""
         digest = data.get("digest") if isinstance(data.get("digest"), str) else ""
+        if cell:
+            launch.cell_ref(cell)
+            if not launch.cell_in_namespace(cell, image):
+                raise ValueError("cell is outside the request image's registry and organization")
         if digest and not _DIGEST.fullmatch(digest):
             raise ValueError("bad cell digest")
         return cls(label=label or os.path.basename(path), save_name=name, request_path=path,
@@ -276,7 +287,8 @@ class Flow:
         pressing Continue, then wait on step 2 for the user to choose where
         it goes. Never starts a job. Unknown target: notice, nothing selected.
         A cell names the prepared image to fetch instead of building; a
-        digest pins its manifest."""
+        digest pins its manifest. A cell outside the target's catalog registry
+        and organization is refused the same way."""
         if self.step is Step.PROGRESS:
             self._notify(Notice.LINK_BUSY)
             return
@@ -286,6 +298,9 @@ class Flow:
         target = self.catalog.target(target_id)
         if target is None:
             self._notify(Notice.LINK_UNKNOWN_TARGET)
+            return
+        if cell and not launch.cell_in_namespace(cell, target.image):
+            self._notify(Notice.LINK_INVALID)
             return
         self.source = Source.from_target(self.catalog, target)
         if cell:

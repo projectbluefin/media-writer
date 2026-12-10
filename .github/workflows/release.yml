@@ -197,6 +197,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
         working-directory: dist
         run: |
+          set -euo pipefail
+          # Find the prior version tag, not a tag for another component.
+          tags="$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/media-writer-v" --jq '.[].ref | ltrimstr("refs/tags/")')"
+          prev="$( { printf '%s\n' "$tags"; echo "$TAG"; } \
+            | grep -E '^media-writer-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | grep -B1 -x "$TAG" | head -1)"
+          [ "$prev" != "$TAG" ] || prev=""
+          if [ -n "$prev" ]; then
+            changes="$(gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" -f previous_tag_name="$prev" --jq .body)"
+          else
+            changes="$(gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body)"
+          fi
+
           notes="Bluefin Media Writer $VERSION — Bluefin Dakota Windows installer & USB media writer.
 
           | Platform | Download |
@@ -204,5 +216,7 @@ jobs:
           | Windows 10/11 x64 (Setup) | bluefin.exe |
           | Windows 10/11 x64 (MSI) | Bluefin-Media-Writer-Windows-x64.msi |
 
-          Verify downloads with SHA256SUMS. The other files are the boot files that the Windows app downloads. boot-SHA256SUMS lists them, signed with artifact-public-key.hex."
+          Verify downloads with SHA256SUMS. The other files are the boot files that the Windows app downloads. boot-SHA256SUMS lists them, signed with artifact-public-key.hex.
+
+          $changes"
           gh release create "$TAG" --verify-tag --title "Bluefin Media Writer $VERSION" --notes "$notes" ./*

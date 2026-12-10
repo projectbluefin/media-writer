@@ -43,6 +43,9 @@ def repo(tmp_path, monkeypatch):
     write("windows/app/other.go", "// TunaOS stays wootc's brand here\n")
     # JSON holds the policy key with an escaped backslash.
     write("windows/app/branding/tunaos/brand.json", '{"productName": "TunaOS Media Writer", "policyKey": "TunaOS\\\\MediaWriter"}\n')
+    write("README.md", f"# {OLD['productName']}\n"
+                       f"Formerly {OLD['productName']}. <!-- brand:keep -->\n"
+                       f"Current: {OLD['productName']}\n")
     write("brand/brand.json", json.dumps(OLD))
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
@@ -68,6 +71,16 @@ def test_rebrand_rewrites_values_and_renames_files(repo):
     assert json.loads((repo / "windows/app/branding/tunaos/brand.json").read_text()) == {
         "productName": "Acme Disk Maker", "policyKey": "Acme\\DiskMaker"}
     assert changed
+    assert apply.apply(NEW, NEW, apply.tracked()) == []
+
+
+def test_rebrand_preserves_marked_history(repo):
+    apply.apply(OLD, NEW, apply.tracked())
+    lines = (repo / "README.md").read_text().splitlines()
+    assert OLD["productName"] in lines[1]
+    assert NEW["productName"] not in lines[1]
+    assert NEW["productName"] in lines[0]
+    assert NEW["productName"] in lines[2]
     assert apply.apply(NEW, NEW, apply.tracked()) == []
 
 

@@ -9,3 +9,7 @@ Run the check from the repository root with Conftest.
 ```sh
 conftest test --policy policies .github/workflows/*.y*ml
 ```
+
+CI does not run this policy. It is a local check only. For every pull request,
+zizmor is the automated gate for workflow security in
+[`.github/workflows/actions-security.yml`](../.github/workflows/actions-security.yml).

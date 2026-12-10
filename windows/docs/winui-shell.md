@@ -284,6 +284,24 @@ Use the distro config from the adoption work, with versioned extensions.
 
 Use standard Windows controls, light/dark themes, and a high-contrast fallback.
 Mica and animation are optional. They cannot be prerequisites on older GPUs.
+
+### Fluent design rules
+
+The shell follows the [design guidance for Windows apps](https://learn.microsoft.com/windows/apps/design/).
+The audit of 2026-12-05 applied these rules. Keep them in new screens.
+
+- Text uses a style of the type ramp, for example `SubtitleTextBlockStyle` for a page title.
+  Do not set `FontSize` or `FontWeight` on a `TextBlock`.
+- Secondary text uses the `TextFillColorSecondaryBrush` theme brush, not an opacity.
+  A list item is the one exception, because a foreground breaks its selected state in high contrast.
+- Each gap is on the 4 epx grid. Buttons in a row are 8 epx apart. Sections are 12 or 16 epx apart.
+- The window uses Mica only where `MicaController.IsSupported()` is true.
+  The card uses the `LayerFillColorDefaultBrush` and `CardStrokeColorDefaultBrush` theme brushes.
+- A notice or a warning is an `InfoBar`. An error in a form stays as text next to the form.
+- A `ContentDialog` made in code uses `DefaultContentDialogStyle`.
+  Its primary button names the action. It never says "OK".
+- Visible text is in sentence case and in plain words.
+  Image names, checksums and engine states go in the Details area or in a tooltip.
 Test keyboard-only use, screen readers, large text, DPI changes, and reduced motion.
 Target 1366×768 and low-memory machines as explicit test cohorts.
 
@@ -301,9 +319,16 @@ workflow attaches `native-SHA256SUMS` beside the setup assets.
 Package cleanup and Linux uninstall need separate, clearly named ownership.
 
 The install does not depend on an external runtime after it arms.
-Recovery tasks run the protected engine from the installed native bundle.
-The Apps entry for the Linux install uses that bundle too. Shell removal does
-not remove Linux data or silently change headless ownership.
+Recovery tasks use a copy of the engine staged with the Linux install.
+
+At recovery start, the engine checks the tasks. It recreates a missing task
+or repairs a task whose executable path changed. It leaves tasks with other
+identity differences in place and reports an error. Recovery continues.
+When a recorded hash exists, it checks the staged engine against that hash first.
+If neither task can start, this check cannot run until recovery starts again.
+
+The Apps entry for the Linux install uses the staged engine too. Shell removal
+does not remove Linux data or silently change headless ownership.
 The setup installer refuses an existing destination; an upgrade must remove
 the prior native package first. Do not remove Linux data merely because a
 user removes the shell.

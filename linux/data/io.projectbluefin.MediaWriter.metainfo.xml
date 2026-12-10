@@ -4,20 +4,20 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
   <name>Bluefin Media Writer</name>
-  <summary>Make a bootable Bluefin USB stick</summary>
+  <summary>Move to Bluefin or make a USB stick</summary>
   <developer id="org.tunaos">
     <name>Bluefin</name>
   </developer>
   <description>
     <p>
-      Pick the desktop you want, and Bluefin Media Writer builds the Bluefin
-      live system on your computer and writes it to a USB stick. Restart
-      from the stick to try Bluefin and install it.
+      Bluefin Media Writer moves this computer to Bluefin. Pick a system, and
+      the app checks that it works on this computer. Your files stay. Restart
+      to finish.
     </p>
     <p>
-      It uses the same builder as projectbluefin.io. You can also save the
-      installer as an ISO file instead of writing a USB stick, or open a file
-      that you saved on the website.
+      It can also make a USB stick that installs Bluefin on any computer. Pick
+      the desktop you want, plug in a USB stick, and the app writes the
+      installer to it. You can also save the installer as a file.
     </p>
   </description>
   <launchable type="desktop-id">io.projectbluefin.MediaWriter.desktop</launchable>

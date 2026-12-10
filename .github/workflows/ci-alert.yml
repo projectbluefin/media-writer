@@ -24,6 +24,7 @@ on:
       - "Upstream drift canary"
       - "Catalog snapshot refresh"
       - "Native soak ledger"
+      - "govulncheck"
     types: [completed]
 
 permissions:

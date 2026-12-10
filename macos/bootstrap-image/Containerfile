@@ -12,7 +12,7 @@
 # is the destination; when a minimal asahi base exists, swapping this arg is the
 # whole change, which is why nothing below assumes anything about the base
 # beyond "asahi-capable bootc image with dnf".
-ARG BASE_IMAGE=ghcr.io/tuna-os/bonito:gnome-asahi@sha256:929f5f1c3dfeabe39e6e68a7cc247e889b1df5c84f0727e95697e3c02f944cfb
+ARG BASE_IMAGE=ghcr.io/tuna-os/bonito:gnome-asahi@sha256:8a9fd2848d46802b8e01e936fe64d72f4b5b211a3ff797b71d2c035cb4b9467a
 FROM ${BASE_IMAGE}
 
 # fisherman is built from source in CI and staged next to this file, rather than

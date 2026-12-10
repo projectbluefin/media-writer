@@ -295,6 +295,11 @@ Six phases (numbered 0–5 to match console output), run as one command:
   `tini` writes it. It puts a copy of the running binary in
   `/var/lib/bootc-migrate/bin/` of the new system for `rollback`, because
   the target image does not include `bootc-migrate`.
+  The `/var` copy uses a pool of up to 4 worker threads. The same pass
+  records the identity manifest for the first-boot repair. Every 5 seconds,
+  the copy prints a line such as
+  `[phase4] 120000 files, 35.2 GB, 80000 identity records`.
+  To use one thread, set `BOOTC_MIGRATE_COPY_JOBS=1`. The maximum is 16.
 - **Phase 5 — Bootloader** — copies `systemd-bootx64.efi` from the sealed
   mount to the ESP. It confirms that current wireless devices work with the
   target kernel. It writes BLS entries and adds a stateroot mount argument
@@ -529,6 +534,8 @@ apply this policy:
 - Machine state and user-added files stay.
 - For identity merges, target IDs come first and source accounts append. The
   tool remaps the ownership of files in `/var`.
+- The tool keeps the person's id (1000-65533) when the source uses it. It
+  leaves out an image-only account or group on that id.
 - Displaced edits use `<path>.rebase-old`. The tool deletes no files.
 - `OstreeDeploy` applies after OSTree finalization and schedules `/.autorelabel`
   when needed. `ImageSwap` applies after composefs finalization and preserves

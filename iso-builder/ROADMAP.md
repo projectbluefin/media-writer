@@ -7,8 +7,9 @@
 ## Mission
 
 Build a bootable **live ISO from any bootable container image — entirely in the
-browser**. No server, no upload: the same engine CI uses (tacklebox) is compiled
-to WebAssembly and runs client-side at <https://iso.tunaos.org>. The intended
+browser**. No server, no upload: the same engine CI uses (tacklebox) compiles to
+WebAssembly and runs in the browser. Upstream TunaOS serves its copy at
+<https://iso.tunaos.org>; this repository's deploy job stays off. The intended
 experience: pick a base + desktop, inspect layers instantly, click build, and
 stream a custom bootable ISO to local storage.
 
@@ -16,7 +17,7 @@ stream a custom bootable ISO to local storage.
 
 ## Current Status (September 2026)
 
-- Live at iso.tunaos.org; tacklebox compiled to `GOOS=js GOARCH=wasm` (`tbox.wasm`).
+- Upstream TunaOS serves its copy at <https://iso.tunaos.org> (this repository's deploy job stays off); tacklebox compiles to `GOOS=js GOARCH=wasm` (`tbox.wasm`).
 - Playwright E2E suite drives the real WASM engine against live registries.
 - Native cross-platform desktop writer app (`native/`) implements multi-boot drive management across Linux, macOS, and Windows.
 - Browser streaming and OPFS quota management implemented (#47, #48, #49).

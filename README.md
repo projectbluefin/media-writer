@@ -49,6 +49,9 @@ modes and the status of each app.
 Every PR review follows the checklist in
 [`docs/review-rubric.md`](docs/review-rubric.md).
 
+[`SECURITY-AI.md`](SECURITY-AI.md) summarizes the safeguards for AI tools and
+the private channel for AI security reports.
+
 ## Make your own
 
 Fork this repository, edit `brand/brand.json`, and run

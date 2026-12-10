@@ -32,7 +32,10 @@ qga_call() {
     # with no agent answering, and let failed PowerShell/file-write/exec
     # requests look successful — the project's dominant failure class,
     # status taken from a proxy instead of the real observable.
-    if timeout "$timeout_s" "${WOOTC_QGA_RUNTIME:?Configure QGA first}" exec "${WOOTC_QGA_CONTAINER:?Configure QGA first}" python3 "${WOOTC_QGA_CLIENT:?Configure QGA first}" "$@"; then
+    # Keep the guest-exec wait inside the outer deadline for long operations.
+    local exec_args=()
+    if [ "$timeout_s" -gt 60 ]; then exec_args=(--exec-timeout "$((timeout_s - 5))"); fi
+    if timeout "$timeout_s" "${WOOTC_QGA_RUNTIME:?Configure QGA first}" exec "${WOOTC_QGA_CONTAINER:?Configure QGA first}" python3 "${WOOTC_QGA_CLIENT:?Configure QGA first}" "${exec_args[@]}" "$@"; then
         return 0
     else
         rc=$?

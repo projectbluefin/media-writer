@@ -90,6 +90,85 @@ The plan is to write the CI-qualified installer medium (tunaOS ADR 0018) into
 Start the spike when one installer image for `bonito:gnome` is on ghcr.io.
 Until then, the deployer and fisherman stay the only payload.
 
+## "Replace Windows", stage 1 — unproven, 2026-12-04
+
+The plan in media-writer#35 is "keep, then reclaim". Stage 1 is in the source.
+The app shows a new choice on the account page. When the person selects it,
+the install shrinks C: and makes two empty partitions for Linux after C:. The
+partitions are a 2 GiB `/boot` and a root of the same size as `root.disk`.
+Windows stays, and `root.disk` stays on its drive.
+
+- The receipt is `linux-room.json` in the protected receipt folder of
+  ProgramData. A copy for Linux is at `<storage>\wootc\install\linux-room.json`. Stage 3
+  reads the two partition GUIDs from this copy.
+- Uninstall with "give the space back" deletes the two partitions and extends
+  C: to its earlier size.
+- Status: unproven. Only the tests ran, and they replace the storage commands
+  with mocks. No `windows-e2e` cell has measured C: before and after on a real
+  Windows VM.
+- The proof cell is the `replace_windows` input of `windows-e2e-nightly.yml`,
+  with `gui_install`. The cell does a full Windows install on a 160G disk. It
+  checks C: and the two partitions after the install. Then it runs the
+  uninstaller with `-remove-partition` and checks that C: has its earlier size.
+  In this cell, the failed checks of the migration suite are warnings. A fresh
+  install signs in to Windows as "Docker", but the account for Linux is
+  "wootc". The GUI nightly on main checks the migration.
+
+## "Replace Windows", stage 3 — unproven, 2026-12-05
+
+Stage 3 moves Linux from `root.disk` into the two partitions of stage 1. The
+decision is in media-writer#35: copy the current system, block for block. The
+first supported system is ostree with an xfs root. Its `/boot` is xfs or ext4.
+The move refuses composefs (no `/boot`).
+
+- `wootc.exe graduate` arms the move. It checks the room, writes
+  `wootc_graduate=<boot>,<root>` into `EFI\wootc\grubenv` and arms the one-time
+  boot of the wootc entry. No screen offers it. `replaceWindowsOffered` stays
+  false on every channel.
+- GRUB clears the variable before the kernel starts, so the move runs once.
+- In the Phase 2 initramfs, `wootc-graduate.service` runs after the attach of
+  `root.disk` and before `sysroot.mount`. The static binary is
+  `payload/graduate`. Before it writes, each partition must match the kernel
+  command line and `linux-room.json`. It checks the GPT type, the size, the
+  place after C: and the disk GUID. The partition must have no signature, or
+  only its own recorded partial copy. Then it copies `/boot` and root. It
+  reads both back and compares them. It updates the fstab and the boot
+  entries of the copy. Then it gives each copy a new UUID. The record is
+  `\wootc\install\linux-graduation.json`, with the state `copying`,
+  "failed", "graduated" or `refused`. The log is `linux-graduation.log`.
+- Each copy keeps the filesystem of its source. Yellowfin has an ext4 `/boot`
+  and an xfs root. For ext4, the Phase 2 overlay brings the e2fsprogs of the
+  image. A missing UUID tool stops the move before it writes.
+- Each file of the move in `\wootc\install` gets the security descriptor of
+  `state.json`, which Windows made. Without it, Windows refuses the whole
+  folder (run 47502546559).
+- A refusal also goes into the record, with the state `refused` and the reason.
+- After a power loss, the record stays at `copying`. The next Phase 2
+  boot clears the partial copy before it mounts root.
+- `wootc-esp-sync` adds a native entry (`EFI/wootc/native-*`, root on the
+  partition, no `loop=`) and makes it the default of the wootc menu. The Phase
+  2 entry and Windows stay on the menu. Windows Boot Manager stays the firmware
+  default.
+- A native boot mounts the Windows volume only, for the User Data Bridge.
+- Every uninstall refuses with exit code 3 while the record says
+  "graduated", also one without `-remove-partition`. A plain uninstall would
+  delete the boot entry and `EFI\wootc`, so Linux would no longer start.
+  `-remove-partition -remove-linux` is the explicit choice to delete Linux with
+  the space. The give-back then accepts a root that grew after graduation. Run
+  47532598187 did not record the program that made the growth. The evidence
+  supports `bootc-generic-growpart` as the most likely cause, but does not
+  prove it. This applies only to a room recorded as graduated; `/boot` keeps
+  its exact size.
+- Status: unproven. The Go tests run the copy and every refusal on files. The
+  bats and Python tests run the boot and menu parts. No
+  `windows-e2e` cell has run it.
+- The proof cell is the same `replace_windows` input of
+  `windows-e2e-nightly.yml`. After the first Phase 2 boot it arms the move
+  and checks the record. It returns to Windows and boots the native entry.
+  It checks that root is the partition with no `loop=`. Then it checks that uninstall
+  refuses both with and without `-remove-partition`, and that the partitions and boot files stay. The last uninstall uses
+  `-remove-partition -remove-linux`.
+
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)
 
 These runs armed native installation from Windows. Earlier reports called that

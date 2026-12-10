@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -60,18 +61,22 @@ func TestNativePipeActualConnectionIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(event)
-	overlapped := windows.Overlapped{HEvent: event}
+	overlapped := &windows.Overlapped{HEvent: event}
 	var read uint32
 	buffer := make([]byte, 1)
-	err = windows.ReadFile(pipe, buffer, &read, &overlapped)
+	var pinner runtime.Pinner
+	pinner.Pin(overlapped)
+	pinner.Pin(&buffer[0])
+	defer pinner.Unpin()
+	err = windows.ReadFile(pipe, buffer, &read, overlapped)
 	if errors.Is(err, windows.ERROR_IO_PENDING) {
 		state, waitErr := windows.WaitForSingleObject(event, 5000)
 		if waitErr != nil || state != windows.WAIT_OBJECT_0 {
-			_ = windows.CancelIoEx(pipe, &overlapped)
-			_ = windows.GetOverlappedResult(pipe, &overlapped, &read, true)
+			_ = windows.CancelIoEx(pipe, overlapped)
+			_ = windows.GetOverlappedResult(pipe, overlapped, &read, true)
 			t.Fatalf("bounded message wait: %v, %d", waitErr, state)
 		}
-		err = windows.GetOverlappedResult(pipe, &overlapped, &read, false)
+		err = windows.GetOverlappedResult(pipe, overlapped, &read, false)
 	}
 	if err != nil || read != 1 || buffer[0] != 'H' {
 		t.Fatalf("server message: %v, %d", err, read)
@@ -150,5 +155,50 @@ func TestNativePipeFirstInstanceAndCancellation(t *testing.T) {
 	}
 	if err := peer.checkAlive(); err != nil {
 		t.Fatal("pipe cancellation affected source process")
+	}
+}
+
+type stackGrowingCancelContext struct {
+	context.Context
+	cancelAfter time.Time
+}
+
+func (c *stackGrowingCancelContext) Err() error {
+	if time.Now().Before(c.cancelAfter) {
+		return nil
+	}
+	if growNativePipeTestStack(64) == 0xff {
+		return context.DeadlineExceeded
+	}
+	return context.Canceled
+}
+
+//go:noinline
+func growNativePipeTestStack(depth int) byte {
+	var pad [1024]byte
+	pad[0] = byte(depth)
+	if depth <= 0 {
+		return pad[0]
+	}
+	return pad[0] ^ growNativePipeTestStack(depth-1)
+}
+
+func TestNativePipeCancellationAcrossStackGrowth(t *testing.T) {
+	pipe, _, _ := nativeTestPipe(t)
+	ctx := &stackGrowingCancelContext{
+		Context:     context.Background(),
+		cancelAfter: time.Now().Add(25 * time.Millisecond),
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- connectNativePipe(ctx, pipe)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("stack-growth cancellation returned %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("connectNativePipe hung after goroutine stack growth during pending overlapped wait")
 	}
 }

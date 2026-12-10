@@ -28,8 +28,9 @@ python3 brand/apply.py --check  # what CI runs (.github/workflows/brand.yml)
 The script replaces each old value with the new one in the files that
 `SURFACE` in `apply.py` lists. It also renames the files whose names hold the
 app ID or the link scheme, for example `linux/<appId>.yml`. It does not change
-copyright or licence lines: your fork keeps the original notices. Read the
-diff, then commit it.
+copyright or licence lines, or lines marked `<!-- brand:keep -->`. To keep a
+historical name, put the marker on the same line as the name. It protects only
+that line. Read the diff, then commit it.
 
 ## 3. Replace what a script cannot
 

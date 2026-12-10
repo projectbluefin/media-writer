@@ -33,6 +33,32 @@ func recoveryTaskIdentityMatches(actual, expected recoveryTaskIdentity) bool {
 		actual.TriggerCount == 1
 }
 
+type recoveryTaskRepair int
+
+const (
+	recoveryTaskRepairNone recoveryTaskRepair = iota
+	recoveryTaskRepairRegister
+	recoveryTaskRepairReregister
+	recoveryTaskRepairRefuse
+)
+
+// recoveryTaskRepairFor permits a path-only repair, but preserves a task
+// whose other identity fields differ.
+func recoveryTaskRepairFor(actual *recoveryTaskIdentity, expected recoveryTaskIdentity) recoveryTaskRepair {
+	if actual == nil {
+		return recoveryTaskRepairRegister
+	}
+	if recoveryTaskIdentityMatches(*actual, expected) {
+		return recoveryTaskRepairNone
+	}
+	drifted := *actual
+	drifted.Executable = expected.Executable
+	if recoveryTaskIdentityMatches(drifted, expected) {
+		return recoveryTaskRepairReregister
+	}
+	return recoveryTaskRepairRefuse
+}
+
 // recoveryTaskPrincipalMatches accepts the same principal name, or the same
 // SID when the scheduler reported one.
 func recoveryTaskPrincipalMatches(actual, expected recoveryTaskIdentity) bool {

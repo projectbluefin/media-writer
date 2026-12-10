@@ -122,3 +122,46 @@ if (Test-Path -LiteralPath \$p) { throw 'recovery key copy survived its removal'
     # No activation receipt substitutes for an independent ProtectionOn readback.
     bitlocker_wait_fixture_ready "$remaining" "$deadline"
 }
+
+# Run 47544250518 failed with FVE_E_BOOTABLE_CD_OR_DVD (0x80310030):
+# Windows will not enroll a TPM protector while the installer ISO is attached.
+# The deployer's reboot supplies the restart requested after ejecting it.
+bitlocker_eject_installer_media() {
+    local listing iso expected receipt="$ARTIFACT_DIR/optical-eject.json" removed
+    local -a allow=()
+    # shellcheck disable=SC2016,SC2086 # The loop runs in the container; DOCKER may include a runtime prefix.
+    listing=$(timeout 20 $DOCKER exec "$CONTAINER_NAME" sh -c 'for f in /storage/*.iso; do [ ! -f "$f" ] || echo "$f"; done' 2>/dev/null) || {
+        infra_fail "BitLocker fixture: cannot list installer ISOs in the Windows container"; return 1; }
+    while IFS= read -r iso; do
+        [ -n "$iso" ] || continue
+        [[ "$iso" =~ ^/storage/[A-Za-z0-9_.-]+\.iso$ ]] || {
+            infra_fail "BitLocker fixture: unexpected installer ISO name: $iso"; return 1; }
+        allow+=(--allow "$iso")
+    done <<< "$listing"
+    if [ "${#allow[@]}" -eq 0 ]; then
+        info "BitLocker fixture: no installer ISO in /storage; nothing to eject"
+        return 0
+    fi
+    expected=$(sha256sum "$SCRIPT_DIR/qmp-optical-media.py") || return 1
+    expected=${expected%% *}
+    # shellcheck disable=SC2086
+    timeout 20 $DOCKER cp "$SCRIPT_DIR/qmp-optical-media.py" "$CONTAINER_NAME:/tmp/wootc-optical-media.py" || {
+        infra_fail "BitLocker fixture: cannot copy the optical-media helper into the container"; return 1; }
+    # shellcheck disable=SC2016,SC2086 # The hash check runs inside the container.
+    if ! timeout 30 $DOCKER exec "$CONTAINER_NAME" sh -c '
+        observed=$(sha256sum /tmp/wootc-optical-media.py) || exit 1
+        [ "${observed%% *}" = "$1" ] || exit 1
+        shift
+        exec python3 /tmp/wootc-optical-media.py --socket /run/shm/wootc-control/qmp.sock --timeout 15 "$@"
+    ' sh "$expected" "${allow[@]}" > "$receipt"; then
+        infra_fail "BitLocker fixture: could not eject the installer ISO (0x80310030)"
+        return 1
+    fi
+    removed=$(python3 -c 'import json, sys
+r = json.load(open(sys.argv[1]))
+assert r.get("empty") is True and isinstance(r.get("removed"), list)
+assert all(row.get("medium") is None for row in r["after"])
+print(len(r["removed"]))' "$receipt" 2>/dev/null) || {
+        infra_fail "BitLocker fixture: the optical-media receipt does not show an empty drive"; return 1; }
+    pass "BitLocker fixture: installer ISO ejected ($removed medium removed; drive reads empty)"
+}

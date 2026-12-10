@@ -2,9 +2,11 @@
 
 ## One-click download (the default page)
 
-[iso.tunaos.org](https://iso.tunaos.org) opens on one screen: pick a desktop,
-optionally change **Based on**, and press the one button. What the button does
-depends on evidence, not preference (`app/public/quick-start.js`):
+The default page opens on one screen: pick a desktop, optionally change
+**Based on**, and press the one button. Upstream TunaOS serves this site at
+[iso.tunaos.org](https://iso.tunaos.org); this repository's own deploy job
+stays off until a maintainer confirms the domain and secrets. What the button
+does depends on evidence, not preference (`app/public/quick-start.js`):
 
 1. **Download the installer image.** The page uses this route when the
    catalog pins an installer image for the cell. CI built the image and
@@ -27,7 +29,7 @@ depends on evidence, not preference (`app/public/quick-start.js`):
    no installer pin. It needs an ISO for the image in `downloads.json`. No
    cell has one today: download.tunaos.org holds no ISOs, so `downloads.json`
    lists none (#676).
-4. **Get TunaOS Media Writer.** The page uses this route when the native app
+4. **Get Bluefin Media Writer.** The page uses this route when the native app
    (`desktop/`) has a release. The app writes the USB stick on your computer.
 5. **Build on your computer.** The page shows the local instructions of the
    full builder.
@@ -42,9 +44,10 @@ that you need a Windows, Mac or Linux PC and a USB stick of 16 GB or larger.
 Its button sends the page link to your computer, or copies the link when the
 phone cannot share it. The link opens the page on the same desktop and base.
 
-TunaOS Media Writer can have a release for your operating system. Then the
-page also shows it under the button on every route: **Write it to a USB stick
-with TunaOS Media Writer**. Two links follow the download button:
+Bluefin Media Writer can have a release for your operating system. Then the
+page also offers it under the button on the other routes. It says the app
+downloads TunaOS and writes the USB stick for you. Two links follow the
+download button:
 
 - **Open in Media Writer** opens the installed app on the selected image
   (`tunaos-media-writer://build?target=<catalog target id>`, for example
@@ -57,6 +60,9 @@ with TunaOS Media Writer**. Two links follow the download button:
 On macOS 15 and newer, an unsigned app opens only after you choose
 **Open Anyway** in **System Settings → Privacy & Security**. The app writes a
 USB stick for a PC. A Mac with Apple Silicon cannot start from that stick.
+
+If the release has a checksum file, the hint under the app also links
+`SHA256SUMS`. The user can compare the download with its hash first.
 
 The links to app releases come from `downloads.json`. The deploy job makes
 this file with `scripts/generate-downloads.py`. The script reads the GitHub
@@ -82,7 +88,8 @@ after install.
 
 ## The full builder
 
-Open the full builder ([iso.tunaos.org/?customize=1](https://iso.tunaos.org/?customize=1))
+Open the full builder (add `?customize=1` to the site URL, as at
+[iso.tunaos.org/?customize=1](https://iso.tunaos.org/?customize=1))
 to choose any image. A cell with a pinned installer image offers
 **Download the installer image**: the tab fetches the image, verifies it,
 and saves one file. The file boots as an ISO and also works with `dd`.

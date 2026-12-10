@@ -1,0 +1,54 @@
+name: Test matrix
+
+# Cross-platform test matrix for the shared repository-level Python suites
+# (brand and catalog) on Linux and macOS hosted runners.
+on:
+  pull_request:
+    paths:
+      - 'brand/**'
+      - 'catalog/**'
+      - '.github/workflows/test.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'brand/**'
+      - 'catalog/**'
+      - '.github/workflows/test.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create virtual environment and install test dependencies
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/test-venv"
+          "$RUNNER_TEMP/test-venv/bin/python" -m pip install -r catalog/requirements.txt
+      - name: Verify brand consistency and tests
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/test-venv/bin/python" brand/apply.py --check
+          "$RUNNER_TEMP/test-venv/bin/python" -m pytest -q brand
+      - name: Validate catalog and run tests
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/test-venv/bin/python" catalog/scripts/validate-catalog.py
+          "$RUNNER_TEMP/test-venv/bin/python" -m pytest -q catalog/tests

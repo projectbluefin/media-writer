@@ -2,7 +2,7 @@
 
 Build a bootable **live ISO** from any bootable container image — **entirely in your browser**. No server, no upload: CI uses the same engine ([tacklebox](https://github.com/tuna-os/tacklebox)). We compile it to WebAssembly, and it runs client-side.
 
-**Live:** <https://iso.tunaos.org>
+**Live site:** none from this repository yet; the deploy job stays off until a maintainer confirms the domain and secrets (see [Deploy](#deploy)). Upstream TunaOS hosts its copy at <https://iso.tunaos.org>.
 
 ---
 
@@ -21,7 +21,7 @@ Never post account credentials or API keys in issues or pull requests.
 
 ## Screenshots
 
-<img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/website/01-home.png" width="480" alt="The download page of iso.tunaos.org">
+<img src="https://raw.githubusercontent.com/projectbluefin/media-writer/refs/heads/screenshots/website/01-home.png" width="480" alt="The download page of the browser ISO builder">
 
 The Playwright tests take a screenshot of each page. The
 [screenshots branch](https://github.com/projectbluefin/media-writer/tree/screenshots#website-browser-iso-builder)
@@ -32,12 +32,12 @@ has the newest set from `main`.
 For step-by-step browser instructions and current limits, see the [browser quickstart](docs/browser-quickstart.md).
 
 1. **Pick a desktop:** the bare URL is one screen: desktop cards, a "Based on" menu and one button. A tunaos.org link (`?image=tuna-os/<variant>:<flavor>`) opens the same screen on that image.
-2. **One click:** the button builds the ISO in your browser when the image has a qualification receipt. Your browser must also be able to build it. If not, the button offers TunaOS Media Writer, or the steps to build it on your computer.
-3. **Write the USB stick:** use Fedora Media Writer, balenaEtcher, or TunaOS Media Writer. The page offers TunaOS Media Writer under the button. It also gives an "Open in Media Writer" link and the image's `build-request.json`.
+2. **One click:** the button builds the ISO in your browser when the image has a qualification receipt. Your browser must also be able to build it. If not, the button offers Bluefin Media Writer, or the steps to build it on your computer.
+3. **Write the USB stick:** use Fedora Media Writer, balenaEtcher, or Bluefin Media Writer. The page offers Bluefin Media Writer under the button. It also gives an "Open in Media Writer" link and the image's `build-request.json`.
 
 **Customize settings** (or `?customize=1`) opens the full builder. It offers any image and platform, system packages ([remora](https://github.com/tuna-os/remora)), custom repos and a custom registry relay. It also has the build-on-your-computer fallback. The app planner stays hidden until the engine applies the chosen Flatpaks. Today the engine only writes them to `/LiveOS/flatpak-preload.json`, and no live session or installer reads that file.
 
-**TunaOS Media Writer** is the native app for macOS, Windows and Linux; it lives in [projectbluefin/media-writer](https://github.com/projectbluefin/media-writer). Besides moving a computer to TunaOS, it writes the installer image to a USB stick with the same tacklebox engine. Downloads: the latest [`media-writer-v*` release](https://github.com/projectbluefin/media-writer/releases); `downloads.json` links them from iso.tunaos.org at deploy time.
+**Bluefin Media Writer** is the native app for macOS, Windows and Linux; it lives in [projectbluefin/media-writer](https://github.com/projectbluefin/media-writer). Besides moving a computer to TunaOS, it writes the installer image to a USB stick with the same tacklebox engine. Downloads: the latest [`media-writer-v*` release](https://github.com/projectbluefin/media-writer/releases); `downloads.json` links them from the deployed site at deploy time.
 
 ---
 
@@ -82,7 +82,7 @@ sequenceDiagram
 | Path | Description |
 |------|-------------|
 | `app/public/` | Static web application assets. `tbox.wasm` is tacklebox compiled for `GOOS=js GOARCH=wasm`. |
-| `app/wrangler.jsonc` | Cloudflare Workers static-assets deployment configuration. Deployed to `iso.tunaos.org`. |
+| `app/wrangler.jsonc` | Cloudflare Workers static-assets deployment configuration. No custom domain yet: `projectbluefin.io` is the Bluefin website, and a route is added once an owned host is chosen (#186). |
 | `worker/` | `cors-shim.js` — Cloudflare Worker shim (`relay.tunaos.org`) proxying GHCR + Flathub/package search APIs. |
 | `e2e/` | Playwright test suite driving the real WASM engine against live container registries. |
 | [`native/`](native/README.md) | Cross-platform desktop writer for creating and managing persistent multi-boot drives. |
@@ -239,7 +239,7 @@ for the drive-management lifecycle and safety model.
 ## Deploy
 
 ```sh
-(cd app    && npm ci && npx --no-install wrangler deploy)   # Deploys Workers static assets (iso.tunaos.org)
+(cd app    && npm ci && npx --no-install wrangler deploy)   # Workers static assets; no custom domain until an owned host is chosen (#186)
 (cd worker && npm ci && npx --no-install wrangler deploy)   # Deploys to Workers (relay.tunaos.org)
 ```
 
@@ -247,7 +247,7 @@ for the drive-management lifecycle and safety model.
 
 *Note: You need `CLOUDFLARE_API_TOKEN` in your environment, with the Workers and Pages deployment scope.*
 
-Normally this is automatic: the `deploy` job in `.github/workflows/iso-builder-ci.yml` deploys both surfaces on every push to `main`. Its final step checks the app response, compares the served engine digest with the tested artifact, and checks relay `/healthz`. A failed check stops the run; rollback remains manual. For checks after a manual deploy and rollback steps, see [`runbooks/deploy-and-rollback.md`](runbooks/deploy-and-rollback.md).
+Normally this is automatic, but a gate holds it: the `deploy` job in `.github/workflows/iso-builder-ci.yml` deploys both surfaces on a push to `main`. It runs only when the repository variable `ISO_BUILDER_DEPLOY_ENABLED` is `true` (#109). This repository holds no Cloudflare token yet, so the gate keeps `main` green until a maintainer sets the variable and the secrets. The deploy's final step checks the app response, compares the served engine digest with the tested artifact, and checks relay `/healthz`. A failed check stops the run; rollback remains manual. For checks after a manual deploy and rollback steps, see [`runbooks/deploy-and-rollback.md`](runbooks/deploy-and-rollback.md).
 
 ---
 

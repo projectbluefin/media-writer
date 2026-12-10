@@ -1,7 +1,11 @@
 # AI security
 
-This page summarizes the safeguards in [AGENTS.md](AGENTS.md). That file and
-the [organization security policy](https://github.com/tuna-os/.github/blob/main/SECURITY.md)
+This page summarizes the safeguards in [AGENTS.md](AGENTS.md). The
+[AGENTS.md of tuna-os/tunaOS](https://github.com/tuna-os/tunaOS/blob/main/AGENTS.md)
+holds the canonical agent rules for the tuna-os organization. Each directory
+(`windows/`, `macos/`, `iso-builder/`, `bootc-migrate/`) has its own
+`AGENTS.md` that wins for its tree. Those files and the
+[organization security policy](https://github.com/tuna-os/.github/blob/main/SECURITY.md)
 are the sources for these rules.
 
 ## Agent and release safeguards

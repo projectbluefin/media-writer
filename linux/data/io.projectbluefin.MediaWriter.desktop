@@ -2,7 +2,7 @@
 Type=Application
 Name=Bluefin Media Writer
 GenericName=USB Stick Writer
-Comment=Make a bootable Bluefin USB stick
+Comment=Move to Bluefin or make a USB stick
 Exec=bluefin-media-writer %u
 Icon=io.projectbluefin.MediaWriter
 Terminal=false

@@ -144,6 +144,11 @@ install() {
     # overlay builder would find nothing to copy, Phase 2 would boot fine, and
     # the breakage would only show up as a corrupt Windows on the way back.
     inst /usr/lib/wootc/99wootc-boot/wootc-stage-shutdown.sh
+    # The stage 3 move (media-writer#35): staged into the Phase 2 overlay by
+    # stage_wootc_overlay and into a regenerated target initramfs by
+    # 99wootc-boot. The Containerfile builds the binary into this tree.
+    inst /usr/lib/wootc/99wootc-boot/wootc-graduate
+    inst /usr/lib/wootc/99wootc-boot/wootc-graduate.service
     inst /usr/lib/wootc/99wootc-boot/wootc-umount-host.sh
 
     # User Data Bridge (native passthrough) unit files, injected into the
@@ -157,6 +162,7 @@ install() {
     inst /usr/lib/wootc/migration/wootc-folder-flags
     inst /usr/lib/wootc/migration/wootc-steam-bridge
     inst /usr/lib/wootc/migration/wootc-import-browser
+    inst_simple /usr/lib/wootc/migration/lib/wootc-chooser.sh || return 1
     inst /usr/lib/wootc/migration/wootc-convert-dir
     inst /usr/lib/wootc/migration/org.tunaos.wootc.policy
     inst /usr/lib/wootc/migration/wootc-esp-own || return 1
@@ -180,6 +186,7 @@ install() {
     inst /usr/lib/wootc/migration/wootc-office-bridge
     inst /usr/lib/wootc/migration/wootc-wsl-bridge
     inst /usr/lib/wootc/migration/wootc-developer-bridge
+    inst /usr/lib/wootc/migration/wootc-games-bridge
     inst /usr/lib/wootc/migration/wootc-wifi-bridge
     inst /usr/lib/wootc/migration/wootc-wifi-import.service
     inst /usr/lib/wootc/migration/wootc-printer-import
