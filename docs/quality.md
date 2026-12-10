@@ -24,5 +24,4 @@ to see the current results for Bluefin Media Writer. On a pull request, open
 
 For default-branch failures, see the [open CI alerts](https://github.com/projectbluefin/media-writer/issues?q=is%3Aissue+is%3Aopen+in%3Atitle+%22failed+on+main%22).
 Each [CI alert](../.github/workflows/ci-alert.yml) has a link to its run.
-Windows and ISO builder runs use the same alert. Open the run to see which
-workflow failed.
+Each workflow has its own alert, titled `[CI] <workflow name> failed on main`.
