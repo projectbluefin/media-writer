@@ -104,9 +104,12 @@ type rwState struct {
 	VarFSUUID   string   `json:"varFsUuid,omitempty"`
 	VarFS       string   `json:"varFs,omitempty"`
 	// VarRetries counts how often verifyVar armed the /var move again.
-	VarRetries int      `json:"varRetries,omitempty"`
-	Converted  []string `json:"converted,omitempty"`
-	Reason     string   `json:"reason,omitempty"`
+	VarRetries int `json:"varRetries,omitempty"`
+	// VarRetryBoot is the boot that last counted a try: a run that is
+	// started again in the same boot does not use up a try.
+	VarRetryBoot string   `json:"varRetryBoot,omitempty"`
+	Converted    []string `json:"converted,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
 }
 
 type nativeBoot struct {
@@ -287,6 +290,12 @@ type rwStatus struct {
 	Bridged     []string `json:"bridged"`
 	Windows     []rwPart `json:"windows"`
 	WinRE       []rwPart `json:"winre"`
+	// Reason is why a started removal stopped (the last refusal or error).
+	Reason string `json:"reason,omitempty"`
+	// OfferAt is when the offer starts when the one-day wait is the only
+	// reason left. The status file is written at boot, so without it the
+	// app would wait for the next boot. run --confirm checks again as root.
+	OfferAt string `json:"offerAt,omitempty"`
 }
 
 // windowsParts identifies, on the root's disk, the partitions stage 4 may
@@ -372,7 +381,7 @@ func (r *removeWindows) status() (rwStatus, error) {
 		return st, err
 	}
 	if s != nil {
-		st.Stage = s.Stage
+		st.Stage, st.Reason = s.Stage, s.Reason
 	}
 	ms, err := r.mounts()
 	if err != nil {
@@ -415,6 +424,9 @@ func (r *removeWindows) offerReasons(s *rwState, ms []mountEntry, st *rwStatus) 
 			reasons = append(reasons, fmt.Sprintf("Linux has started from its own partitions %d of %d times", len(boots), rwBootsNeeded))
 		} else if first, err := time.Parse(time.RFC3339, boots[0].At); err != nil || r.Now().Sub(first) < rwWaitNeeded {
 			reasons = append(reasons, "Linux has run from its own partitions for less than one day")
+			if err == nil && len(reasons) == 1 {
+				st.OfferAt = first.Add(rwWaitNeeded).UTC().Format(time.RFC3339)
+			}
 		}
 	}
 	return reasons
@@ -436,10 +448,16 @@ func (r *removeWindows) publishStatus() error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := plainWrite(path, data); err != nil {
+	// Readable before it takes the name, so that the app never finds it
+	// unreadable.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o644)
+	if err := os.Chmod(tmp, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // bootStep is `remove-windows boot`, run by wootc-remove-windows.service on
@@ -454,6 +472,11 @@ func (r *removeWindows) bootStep() (resume bool) {
 	}
 	s, err := r.loadState()
 	return err == nil && s != nil
+}
+
+func (r *removeWindows) bootID() string {
+	id, _ := os.ReadFile(r.p("/proc/sys/kernel/random/boot_id"))
+	return strings.TrimSpace(string(id))
 }
 
 // noteBoot records a healthy native boot (wootc-remove-windows.service runs
@@ -474,8 +497,7 @@ func (r *removeWindows) noteBoot() error {
 	if err != nil || ri.PartUUID != room.RootPartitionGUID {
 		return nil
 	}
-	id, _ := os.ReadFile(r.p("/proc/sys/kernel/random/boot_id"))
-	bootID := strings.TrimSpace(string(id))
+	bootID := r.bootID()
 	boots := r.boots()
 	for _, b := range boots {
 		if b.BootID == bootID {
@@ -1065,12 +1087,17 @@ func (r *removeWindows) verifyVar(s *rwState) (string, error) {
 	// refusing must not restart the computer forever. After the limit,
 	// Linux keeps /var on the root partition, which works, and the removal
 	// stops with the reason.
-	if s.VarRetries >= rwVarRetriesMax {
-		return "", refuse("/var did not move to its own partition after %d tries; Linux keeps /var on the root partition (journalctl -u wootc-varmove)", s.VarRetries+1)
-	}
-	s.VarRetries++
-	if err := r.saveState(s); err != nil {
-		return "", err
+	// A boot counts once; a run started again in the same boot (by hand,
+	// or after the ESP could not be mounted) does not use up a try.
+	if boot := r.bootID(); boot == "" || boot != s.VarRetryBoot {
+		if s.VarRetries >= rwVarRetriesMax {
+			return "", refuse("/var did not move to its own partition after %d tries; Linux keeps /var on the root partition (journalctl -u wootc-varmove)", s.VarRetries+1)
+		}
+		s.VarRetries++
+		s.VarRetryBoot = boot
+		if err := r.saveState(s); err != nil {
+			return "", err
+		}
 	}
 	if err := r.armVarMove(s); err != nil {
 		return "", err

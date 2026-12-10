@@ -185,7 +185,8 @@ passed it in this repository yet (not run).
   Linux app reads that file, because the desktop user cannot read the GPT.
 - The app offers it only on a disk with one Windows. That disk has one data
   partition of the Windows type, one MSR at most and one WinRE at most. On a
-  disk with more, the app shows why.
+  disk with more, the app shows why. A PC with a D: data partition does not
+  get stage 4. A PC with a second recovery partition does not get it either.
 - After the confirmation, it copies each bridged folder into Linux. When an
   app keeps a folder open, it stops with a message that names the app. The
   next run continues. It turns

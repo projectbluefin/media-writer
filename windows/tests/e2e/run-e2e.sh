@@ -156,6 +156,13 @@ if [ "$REMOVE_WINDOWS" = true ] && [ "$REPLACE_WINDOWS" != true ]; then
     echo "[FAIL] --remove-windows needs --replace-windows: stage 4 removes the Windows of stage 3" >&2
     exit 2
 fi
+# The BitLocker fixture adds a second NTFS data partition (setup-wootc.ps1,
+# "wootc-data"); stage 4 refuses a disk with more than one Windows data
+# partition, so that cell can never pass.
+if [ "$REMOVE_WINDOWS" = true ] && [ "${WOOTC_E2E_BITLOCKER:-off}" = on ]; then
+    echo "[FAIL] --remove-windows cannot combine with WOOTC_E2E_BITLOCKER=on: its wootc-data partition is a second Windows data partition, which stage 4 refuses" >&2
+    exit 2
+fi
 if [ "$REPLACE_WINDOWS" = true ]; then
     if [ "$GUI_INSTALL" != true ]; then
         echo "[FAIL] --replace-windows needs --gui-install: only the engine makes the room" >&2

@@ -610,13 +610,19 @@ func TestVarMoveIsArmedAgainOnlyALimitedNumberOfTimes(t *testing.T) {
 	}
 	// Every boot from here: /var is still on root.
 	for i := 1; i <= rwVarRetriesMax; i++ {
+		writeFile(t, fx.path("proc/sys/kernel/random/boot_id"), []byte(fmt.Sprintf("retry-boot-%d\n", i)))
 		if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
 			t.Fatalf("try %d: %v", i, err)
+		}
+		// A run started again in the same boot does not use up a try.
+		if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
+			t.Fatalf("try %d again: %v", i, err)
 		}
 		if s := fx.state(); s.VarRetries != i || s.Stage != "var-armed" {
 			t.Fatalf("try %d: state %+v", i, s)
 		}
 	}
+	writeFile(t, fx.path("proc/sys/kernel/random/boot_id"), []byte("retry-boot-last\n"))
 	os.Remove(fx.path("esp/EFI/wootc/grubenv"))
 	err := fx.r.run(false)
 	var r refusal
@@ -628,6 +634,10 @@ func TestVarMoveIsArmedAgainOnlyALimitedNumberOfTimes(t *testing.T) {
 	}
 	if s := fx.state(); s.Stage != "var-armed" || !strings.Contains(s.Reason, "did not move") {
 		t.Fatalf("state %+v", s)
+	}
+	// The app shows why it stopped, not "restart to continue".
+	if st, _ := fx.r.status(); st.Stage != "var-armed" || !strings.Contains(st.Reason, "did not move") {
+		t.Fatalf("status %+v", st)
 	}
 	// /var that moved after all still continues.
 	fx.mountinfo(mRoot, "8:7 /var xfs /dev/vda7")
@@ -688,6 +698,33 @@ func TestPublishedStatusIsTheStatusAndReadableByEveryone(t *testing.T) {
 	wantJSON, _ := json.Marshal(want)
 	if string(data) != string(wantJSON) {
 		t.Fatalf("published %s, status %s", data, wantJSON)
+	}
+}
+
+// The status file is written at boot. When the one-day wait is the only
+// reason left, it says when the offer starts, so the app need not wait for
+// another boot.
+func TestStatusSaysWhenTheOneDayWaitEnds(t *testing.T) {
+	fx := newRWFixture(t)
+	first := fx.now.Add(-20 * time.Hour)
+	fx.boots(3, first)
+	st, err := fx.r.status()
+	if err != nil || st.Offered || len(st.Reasons) != 1 {
+		t.Fatalf("status %+v %v", st, err)
+	}
+	if want := first.Add(rwWaitNeeded).UTC().Format(time.RFC3339); st.OfferAt != want {
+		t.Fatalf("offerAt %q, want %q", st.OfferAt, want)
+	}
+	// With another reason left, there is no time to give.
+	fx.boots(2, first)
+	if st, _ := fx.r.status(); st.OfferAt != "" {
+		t.Fatalf("offerAt %q with too few boots", st.OfferAt)
+	}
+	fx.boots(3, first)
+	fx.parts = append(fx.parts, part{typeMSR, "eeeeeeee-0000-0000-0000-000000000019", 285000, 5000})
+	fx.writeDisk()
+	if st, _ := fx.r.status(); st.OfferAt != "" {
+		t.Fatalf("offerAt %q on a disk that is refused", st.OfferAt)
 	}
 }
 
