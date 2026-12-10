@@ -35,6 +35,11 @@ ENGINE = os.environ.get("WOOTC_GN_BIN", helper_path("wootc-go-native"))
 # Stage 4 of "Replace Windows" (#35): the static engine, which pkexec runs by
 # its installed path (polkit action org.tunaos.wootc.remove-windows).
 GRADUATE = os.environ.get("WOOTC_GRADUATE_BIN", "/var/usrlocal/bin/wootc-graduate")
+# The status that the engine publishes as root (wootc-remove-windows.service
+# on every boot, and each run when it ends). This app runs as the desktop
+# user, which cannot read the GPT or the engine's state file, so it reads
+# this file and never runs `status` itself.
+RW_STATUS_FILE = os.environ.get("WOOTC_RW_STATUS_FILE", "/run/wootc-remove-windows-status.json")
 RW_EXIT_RESTART = 10  # a restart continues the removal
 RW_EXIT_REFUSED = 3
 
@@ -145,20 +150,13 @@ class GoNativeEngine:
         root.disk untouched). Elevated + gated."""
         return self._run_root(f"migrate --to-disk {device} --execute")
 
-    def remove_windows_status(self, graduate=None):
-        """`wootc-graduate remove-windows status --json`, or None when the
-        engine is not installed or cannot tell."""
-        graduate = graduate or GRADUATE
+    def remove_windows_status(self, path=None):
+        """The stage 4 status that the engine published (RW_STATUS_FILE), or
+        None when there is none: no engine, or it has not run this boot."""
         try:
-            p = subprocess.run([graduate, "remove-windows", "status", "--json"],
-                               capture_output=True, text=True, timeout=60)
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        if p.returncode != 0:
-            return None
-        try:
-            data = json.loads(p.stdout or "{}")
-        except ValueError:
+            with open(path or RW_STATUS_FILE, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
             return None
         return data if isinstance(data, dict) else None
 

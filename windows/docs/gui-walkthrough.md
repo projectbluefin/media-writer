@@ -128,11 +128,10 @@ native work. Managed-VM boot-input export is also not native arming; see
 
 ![Reclaim Windows](screenshots/15-reclaim-windows.png)
 
-The app no longer shows a reclaim plan. It asks
-`wootc-graduate remove-windows status --json` whether the engine offers stage 4.
-When that command is absent or fails, the app shows no "Remove Windows…"
-button. The stage 4 engine (#224) is not in this repository yet, so no
-button shows today.
+The app no longer shows a reclaim plan. It reads the status that the stage 4
+engine writes as root to `/run/wootc-remove-windows-status.json` at each boot.
+When that file is absent, the app shows no "Remove Windows…" button. The
+stage 4 engine (#352) is not in this repository yet, so no button shows today.
 
 When the engine offers stage 4, the app shows a "Remove Windows…" button.
 One dialog lists what goes and what stays. The "Remove Windows" button stays

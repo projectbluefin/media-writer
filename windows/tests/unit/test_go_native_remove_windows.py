@@ -42,23 +42,31 @@ class FakeEngine:
 
 
 class RemoveWindowsTests(unittest.TestCase):
-    def test_status_is_read_from_the_engine(self):
-        fake = FakeEngine(self)
-        eng = gui.GoNativeEngine(pkexec=False)
+    def test_status_is_read_from_the_file_the_engine_publishes(self):
+        # The app runs as the desktop user, which cannot read the GPT, so it
+        # reads the status that the engine (root) published.
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(d, ignore_errors=True))
         status = {'offered': True, 'stage': '', 'reasons': [], 'bridged': ['/var/home/alice/Documents']}
-        self.assertEqual(eng.remove_windows_status(fake.script(json.dumps(status))), status)
-        self.assertIsNone(eng.remove_windows_status(str(fake.dir / 'absent')))
-        self.assertIsNone(eng.remove_windows_status(fake.script('not json')))
-
-    def test_status_is_none_when_the_engine_has_no_remove_windows(self):
-        # main after #173 ships wootc-graduate without the stage 4 engine
-        # (#224): `remove-windows` is a usage error, exit 2. The app must
-        # then offer nothing, so no Remove Windows button appears.
-        fake = FakeEngine(self)
-        fake.bin.write_text('#!/bin/sh\necho "usage: wootc-graduate graduate|status" >&2\nexit 2\n')
-        fake.bin.chmod(0o755)
+        (d / 'status.json').write_text(json.dumps(status))
         eng = gui.GoNativeEngine(pkexec=False)
-        self.assertIsNone(eng.remove_windows_status(str(fake.bin)))
+        self.assertEqual(eng.remove_windows_status(str(d / 'status.json')), status)
+        (d / 'bad.json').write_text('not json')
+        self.assertIsNone(eng.remove_windows_status(str(d / 'bad.json')))
+        (d / 'list.json').write_text('[]')
+        self.assertIsNone(eng.remove_windows_status(str(d / 'list.json')))
+
+    def test_status_is_none_without_a_published_status(self):
+        # main before the stage 4 engine (#352) publishes nothing: the app
+        # offers nothing, so no Remove Windows button appears.
+        eng = gui.GoNativeEngine(pkexec=False)
+        self.assertIsNone(eng.remove_windows_status('/nonexistent/wootc-remove-windows-status.json'))
+
+    def test_status_never_runs_the_engine_as_the_desktop_user(self):
+        src = GUI.read_text()
+        body = src[src.index('def remove_windows_status'):src.index('def remove_windows(self')]
+        self.assertNotIn('subprocess', body)
+        self.assertNotIn('GRADUATE', body)
 
     def test_run_confirms_and_asks_for_restarts(self):
         fake = FakeEngine(self)
