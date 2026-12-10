@@ -418,11 +418,11 @@ func varMoveMain() {
 	log := &logger{}
 	v := &varMove{
 		e: &env{SysBlock: "/sys/class/block", DevDir: "/dev", ByPartUUID: "/dev/disk/by-partuuid",
-			ByUUID: "/dev/disk/by-uuid", WorkDir: "/run/wootc-varmove", Tools: systemTools{}, Log: log.write},
+			ByUUID: "/dev/disk/by-uuid", WorkDir: "/run/wootc-varmove", Tools: systemTools{}, Log: log.write1},
 		cmd:    cmdlineArgs(string(cmdline)),
 		xattrs: linkXattrs{},
 	}
 	if err := v.run(); err != nil {
-		log.write("var-move: " + err.Error())
+		log.write1("var-move: " + err.Error())
 	}
 }

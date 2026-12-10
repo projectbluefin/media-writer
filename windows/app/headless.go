@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -57,6 +58,8 @@ func runHeadless(args []string) int {
 	return 2
 }
 
+var uninstallWithFn = uninstallWith
+
 func headlessUninstall(args []string) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	deleteRootDisk := fs.Bool("delete-root-disk", false, "delete root.disk (loses Linux data)")
@@ -70,8 +73,11 @@ func headlessUninstall(args []string) int {
 		RemovePartition: *removePartition,
 		RemoveLinux:     *removeLinux,
 	}
-	if err := uninstallWith(context.Background(), opts); err != nil {
+	if err := uninstallWithFn(context.Background(), opts); err != nil {
 		fmt.Fprintf(os.Stderr, "uninstall: %v\n", err)
+		if errors.Is(err, ErrLinuxInRoom) {
+			return exitLinuxInRoom
+		}
 		return 1
 	}
 	fmt.Println("uninstalled")

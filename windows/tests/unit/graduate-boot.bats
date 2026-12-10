@@ -181,3 +181,37 @@ block_device() {
     run grep -E '^Requires=.*wootc-host-bind' "$REPO_ROOT/payload/migration/wootc-esp-sync.service"
     [ "$status" -ne 0 ]
 }
+
+@test "behavioral: the overlay carries a runnable e2fsprogs closure for an ext4 /boot" {
+    # Runs 47502546559 and 47516625850 (yellowfin): ext4 /boot, an initrd
+    # without tune2fs. bash stands in for both tools: it is a real dynamic
+    # binary, so the closure and the loader are real and the run check runs.
+    command -v ldd >/dev/null || skip "ldd unavailable"
+    src="$T/src"; bin="$T/bin"
+    mkdir -p "$src" "$T/ovl" "$bin"
+    for f in wootc-attach.service wootc-attach-loop.sh wootc-stage-shutdown.sh wootc-umount-host.sh wootc-graduate.service; do
+        cp "$D/$f" "$src/"
+    done
+    printf '#!/bin/sh\n' > "$src/wootc-graduate"; chmod +x "$src/wootc-graduate"
+    cp "$(type -P bash)" "$bin/tune2fs"; cp "$(type -P bash)" "$bin/e2fsck"
+    sed "s|/usr/lib/wootc/99wootc-boot|$src|g" "$REPO_ROOT/payload/deployer/phase2-overlay.sh" > "$T/overlay.sh"
+    # The deployer's own shell options and ERR trap (deploy.sh).
+    run bash -c "set -Eeuo pipefail; trap 'echo ABORT; exit 9' ERR; log() { echo \"LOG: \$*\"; }; err() { echo \"ERR: \$*\" >&2; }; PATH='$bin':\$PATH; source '$REPO_ROOT/payload/deployer/initramfs-lib.sh'; source '$T/overlay.sh'; stage_wootc_overlay '$T/ovl'; echo staged-ok"
+    [ "$status" -eq 0 ]
+    echo "$output" | grep -qx staged-ok
+    ! echo "$output" | grep -q ABORT
+    tools="$T/ovl/usr/lib/wootc/graduate-tools"
+    [ -x "$tools/tune2fs" ] && [ -x "$tools/e2fsck" ] && [ -L "$tools/lib/ld.so" ]
+    ls "$tools"/lib/libc.so* >/dev/null
+    "$tools/lib/ld.so" --library-path "$tools/lib" "$tools/tune2fs" -c 'echo closure-runs' | grep -qx closure-runs
+    # Nothing at a path of the base initrd.
+    [ ! -e "$T/ovl/usr/sbin" ] && [ ! -e "$T/ovl/usr/lib64" ] && [ ! -e "$T/ovl/usr/bin" ]
+}
+
+@test "the deployer initramfs carries e2fsck and tune2fs for that closure" {
+    grep -Eq '^[[:space:]]*inst_multiple -o e2fsck tune2fs$' "$REPO_ROOT/payload/deployer/module-setup.sh"
+}
+
+@test "a regenerated initramfs carries the UUID tools of each filesystem" {
+    grep -Eq '^[[:space:]]*inst_multiple -o xfs_db xfs_admin e2fsck tune2fs btrfstune$' "$D/module-setup.sh"
+}

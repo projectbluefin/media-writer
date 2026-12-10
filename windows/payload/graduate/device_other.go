@@ -27,3 +27,8 @@ func (linkXattrs) Get(string, string) ([]byte, error) { return nil, os.ErrInvali
 func (linkXattrs) Set(string, string, []byte) error   { return os.ErrInvalid }
 
 func varMoveMain() {}
+
+type sysXattrs struct{}
+
+func (sysXattrs) Get(string, string) ([]byte, error) { return nil, os.ErrInvalid }
+func (sysXattrs) Set(string, string, []byte) error   { return os.ErrInvalid }

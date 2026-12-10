@@ -101,6 +101,10 @@ install() {
         inst_simple "$moddir/wootc-graduate" /usr/lib/wootc/wootc-graduate
         inst_simple "$moddir/wootc-graduate.service" "$unitdir/wootc-graduate.service"
         ln -sf "../wootc-graduate.service" "$wantsdir/wootc-graduate.service"
+        # The UUID tools of each filesystem the move can copy (xfs, ext4,
+        # btrfs). A regenerated initramfs gets them with their libraries from
+        # dracut; without them wootc-graduate refuses before it writes.
+        inst_multiple -o xfs_db xfs_admin e2fsck tune2fs btrfstune
         # The same binary moves /var after Windows is removed (stage 4).
         if [[ -f "$moddir/wootc-varmove.service" ]]; then
             inst_simple "$moddir/wootc-varmove.service" "$unitdir/wootc-varmove.service"

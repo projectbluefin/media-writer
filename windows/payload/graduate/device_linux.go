@@ -109,3 +109,25 @@ func (linkXattrs) Set(path, name string, value []byte) error {
 	_, err := xattrCall(syscall.SYS_LSETXATTR, path, name, value, 0)
 	return err
 }
+
+type sysXattrs struct{}
+
+func (sysXattrs) Get(path, name string) ([]byte, error) {
+	n, err := syscall.Getxattr(path, name, nil)
+	if err != nil {
+		return nil, err
+	}
+	if n <= 0 || n > 65536 {
+		return nil, syscall.ERANGE
+	}
+	b := make([]byte, n)
+	n, err = syscall.Getxattr(path, name, b)
+	if err != nil {
+		return nil, err
+	}
+	return b[:n], nil
+}
+
+func (sysXattrs) Set(path, name string, value []byte) error {
+	return syscall.Setxattr(path, name, value, 0)
+}

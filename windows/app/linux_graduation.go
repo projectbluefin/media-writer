@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,6 +33,12 @@ const (
 	linuxGraduationRecordName = "linux-graduation.json"
 	linuxGraduationLogName    = "linux-graduation.log"
 	linuxGraduationArmedMark  = ".graduation"
+	// linuxGraduatedMark beside the ProgramData room receipt records that
+	// Windows saw the room hold a graduated system. From then on the native
+	// root may have grown (bootc-generic-growpart, run 47532598187), so the
+	// room checks accept a larger root (Get-WootcLinuxRoomLocation
+	// -AllowGrowth). Windows writes it before uninstall deletes the record.
+	linuxGraduatedMark = ".graduated"
 	// grubGraduationHook is in every wootc grub.cfg that can run the move
 	// (payload/migration/wootc-esp-sync, payload/deployer/deploy.sh).
 	grubGraduationHook = "load_env -f /EFI/wootc/grubenv wootc_graduate"
@@ -45,6 +52,7 @@ type LinuxGraduationRecord struct {
 	BootPartitionGUID string `json:"bootPartitionGuid"`
 	RootPartitionGUID string `json:"rootPartitionGuid"`
 	Filesystem        string `json:"filesystem"`
+	BootFilesystem    string `json:"bootFilesystem,omitempty"`
 	SourceBootUUID    string `json:"sourceBootUuid"`
 	SourceRootUUID    string `json:"sourceRootUuid"`
 	NativeBootUUID    string `json:"nativeBootUuid"`
@@ -69,18 +77,21 @@ func decodeLinuxGraduationRecord(data []byte) (LinuxGraduationRecord, error) {
 		return r, fmt.Errorf("the record of the move to the Linux partitions has an invalid identity")
 	}
 	switch r.State {
-	case "copying", "failed", "graduated":
+	case "copying", "failed", "graduated", "refused":
 	default:
 		return r, fmt.Errorf("the record of the move to the Linux partitions has an unknown state")
 	}
 	return r, nil
 }
 
-// errLinuxInRoom is the refusal when the partitions hold the person's Linux.
-func errLinuxInRoom() error {
-	return fmt.Errorf("Linux now runs from the space set aside for it, so that space was not given back. " +
-		"To delete Linux and give the space back to drive C:, choose to remove Linux as well")
-}
+// ErrLinuxInRoom marks the refusal when the partitions hold the person's
+// Linux; `wootc.exe uninstall` exits with exitLinuxInRoom for it.
+var ErrLinuxInRoom = errors.New("Linux now runs from the space set aside for it, so nothing was removed: " +
+	"uninstalling would stop Linux from starting. To delete Linux and give the space back to drive C:, choose to remove Linux as well")
+
+const exitLinuxInRoom = 3
+
+func errLinuxInRoom() error { return ErrLinuxInRoom }
 
 // linuxRoomGiveBackCheck decides whether uninstall may delete the partitions
 // of the room. record/readErr are the read of linux-graduation.json; armed
@@ -110,7 +121,7 @@ func linuxRoomGiveBackCheck(room LinuxRoomReceipt, record []byte, readErr error,
 	if r.State == "graduated" {
 		return errLinuxInRoom()
 	}
-	return nil // "copying" or "failed": the partitions hold no usable system
+	return nil // "copying", "failed" or "refused": the partitions hold no usable system
 }
 
 // linuxGraduationArgument is the value of wootc.graduate= for a room.
@@ -145,4 +156,55 @@ func grubEnvBlock(vars [][2]string) ([]byte, error) {
 func grubConfigCanGraduate(cfg string) bool {
 	return strings.Contains(cfg, wootcGrubOwnership) && strings.Contains(cfg, grubGraduationHook) &&
 		strings.Contains(cfg, "${wootc_graduate_args}")
+}
+
+// guardLinuxInRoom runs before any uninstall changes anything. Once Linux
+// runs from the room, a plain uninstall is a trap as well as the give-back:
+// it removes the boot entry and EFI\wootc, which start that Linux, and it
+// leaves the partitions full. Deleting that Linux only happens when giving
+// the space back (-remove-partition with -remove-linux), so every other
+// uninstall refuses (ErrLinuxInRoom, exit 3) while Linux runs from the
+// room. readRoom reads the ProgramData room receipt; check is
+// checkLinuxRoomGiveBack for it.
+func guardLinuxInRoom(readRoom func() (LinuxRoomReceipt, error), check func(LinuxRoomReceipt) error, opts UninstallOptions) error {
+	if opts.RemovePartition && opts.RemoveLinux {
+		return nil
+	}
+	room, err := readRoom()
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("the record of the space set aside for Linux is unsafe, so nothing was removed: %w", err)
+	}
+	return check(room)
+}
+
+// recordShowsGraduated reports whether linux-graduation.json says the room's
+// own partitions hold a graduated system.
+func recordShowsGraduated(room LinuxRoomReceipt, record []byte) bool {
+	r, err := decodeLinuxGraduationRecord(record)
+	return err == nil && r.State == "graduated" &&
+		r.BootPartitionGUID == room.BootPartitionGUID && r.RootPartitionGUID == room.RootPartitionGUID
+}
+
+// linuxRoomLocationCall and linuxRoomRemovalCall are the PowerShell calls of
+// the room checks. The size may grow only for a graduated room.
+func linuxRoomLocationCall(allowGrowth bool) string {
+	call := "$location = Get-WootcLinuxRoomLocation -Receipt $receipt"
+	if allowGrowth {
+		call += " -AllowGrowth"
+	}
+	return call
+}
+
+func linuxRoomRemovalCall(deferExtension, allowGrowth bool) string {
+	call := "Remove-WootcLinuxRoom -Receipt $receipt -ExplicitRemoval -AllowAbsent"
+	if deferExtension {
+		call += " -DeferExtension"
+	}
+	if allowGrowth {
+		call += " -AllowGrowth"
+	}
+	return call
 }

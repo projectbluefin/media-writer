@@ -75,8 +75,8 @@ func varMoveFixture(t *testing.T) (*fixture, *varMove, string) {
 	fx.tools.trees = map[string]map[string]string{
 		fx.dev("vda3"): {
 			"ostree/deploy/default/var/lib/wootc/remove-windows.json": string(st),
-			"ostree/deploy/default/var/home/alice/Documents/a.txt":     "from Windows",
-			"ostree/deploy/default/deploy/abc.0/etc/fstab":             "UUID=x /boot xfs defaults 1 2\n",
+			"ostree/deploy/default/var/home/alice/Documents/a.txt":    "from Windows",
+			"ostree/deploy/default/deploy/abc.0/etc/fstab":            "UUID=x /boot xfs defaults 1 2\n",
 		},
 		fx.dev("vda2"): {},
 	}
