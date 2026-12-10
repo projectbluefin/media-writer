@@ -21,6 +21,8 @@ use super::MountGuard;
 use crate::preflight::PreflightReport;
 
 const GIB: u64 = 1024 * 1024 * 1024;
+const COMPOSEFS_STORE_PATH: &str = "/sysroot/composefs";
+const COMPOSEFS_LOOPBACK_IMAGE_PATH: &str = "/sysroot/composefs-loopback.ext4";
 /// Two expanded copies of the target image: the ComposeFS store and podman
 /// storage used by the Phase 4/5 fallback. Each is about 2.5× the compressed
 /// registry size.
@@ -76,7 +78,98 @@ pub fn required_free_bytes(
         .saturating_add(INITRD_HEADROOM_BYTES)
 }
 
-pub fn check_free_space(reflink_available: bool, target_image: &str) -> Result<()> {
+/// Return allocated bytes for a path, or `None` when it cannot be measured.
+fn du_allocated_bytes(path: &str) -> Option<u64> {
+    let output = Command::new("/usr/bin/du")
+        .args(["-s", "--block-size=1", path])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+fn reusable_composefs_store_bytes_for(
+    uses_loopback: bool,
+    loopback_image_bytes: Option<u64>,
+    store_bytes: Option<u64>,
+) -> u64 {
+    if uses_loopback {
+        loopback_image_bytes.or(store_bytes).unwrap_or(0)
+    } else {
+        store_bytes.unwrap_or(0)
+    }
+}
+
+/// Bytes in the ComposeFS store that a retry can reuse or reclaim.
+fn reusable_composefs_store_bytes(fs_type: Option<&str>) -> u64 {
+    let uses_loopback = needs_loopback(fs_type);
+    // Phase 0 runs before the XFS loopback is mounted. After a reboot, the
+    // store directory is therefore empty while its allocated data remains in
+    // this sparse backing file. Measuring the file avoids missing that data;
+    // measuring only one source also avoids counting a mounted image twice.
+    let loopback_image_bytes = uses_loopback
+        .then(|| du_allocated_bytes(COMPOSEFS_LOOPBACK_IMAGE_PATH))
+        .flatten();
+    // A measured XFS image already accounts for its mounted store. Avoid
+    // walking every object in that mount just to discard the second result.
+    let store_bytes = if loopback_image_bytes.is_none() {
+        du_allocated_bytes(COMPOSEFS_STORE_PATH)
+    } else {
+        None
+    };
+    reusable_composefs_store_bytes_for(uses_loopback, loopback_image_bytes, store_bytes)
+}
+
+/// Free space the check may count, adding target data an earlier, interrupted
+/// run left and that the next run can reuse or reclaim.
+///
+/// The ComposeFS store is content-addressed, and Phase 2 refreshes the target
+/// image in podman storage in place. On XFS, an unmounted loopback image is
+/// removed after this check, so its allocated blocks become available before
+/// the retry needs them. The credit is capped at the target's share of the
+/// requirement; leftovers never pay for the source repository or initrd.
+pub fn usable_free_bytes(
+    free: u64,
+    reusable_target_bytes: u64,
+    target_compressed_bytes: u64,
+) -> u64 {
+    let target_share = target_compressed_bytes.saturating_mul(TARGET_STORAGE_MULTIPLIER);
+    free.saturating_add(reusable_target_bytes.min(target_share))
+}
+
+/// Bytes of target data an earlier run left: the ComposeFS store and target
+/// image in podman storage. Best effort: an unmeasured part counts as nothing.
+fn reusable_target_bytes(target_image: &str, fs_type: Option<&str>) -> u64 {
+    let store = reusable_composefs_store_bytes(fs_type);
+    let podman_image = target_image
+        .strip_prefix("docker://")
+        .unwrap_or(target_image);
+    let image = Command::new("podman")
+        .args(["image", "inspect", "--format", "{{.Size}}", podman_image])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<u64>()
+                .ok()
+        })
+        .unwrap_or(0);
+    store.saturating_add(image)
+}
+
+pub fn check_free_space(
+    reflink_available: bool,
+    target_image: &str,
+    fs_type: Option<&str>,
+) -> Result<()> {
     let ostree_repo = "/sysroot/ostree/repo";
     if !Path::new(ostree_repo).exists() {
         return Ok(());
@@ -95,9 +188,12 @@ pub fn check_free_space(reflink_available: bool, target_image: &str) -> Result<(
 
     let target_size = crate::registry::image_compressed_size(target_image)
         .with_context(|| format!("failed to determine the size of target image {target_image}"))?;
-    let free = crate::preflight::get_free_space("/sysroot/composefs")
+    let free = crate::preflight::get_free_space(COMPOSEFS_STORE_PATH)
         .or_else(|_| crate::preflight::get_free_space("/sysroot"))?;
     let needed = required_free_bytes(ostree_size, target_size, reflink_available);
+    let reusable = reusable_target_bytes(target_image, fs_type);
+    let free_after_credit = usable_free_bytes(free, reusable, target_size);
+    let credited = free_after_credit.saturating_sub(free);
 
     println!(
         "Free space check: ostree repo = {:.2} GB, target image = {:.2} GB compressed, free = {:.2} GB, needed ≈ {:.2} GB (reflink: {})",
@@ -107,12 +203,20 @@ pub fn check_free_space(reflink_available: bool, target_image: &str) -> Result<(
         needed as f64 / 1e9,
         reflink_available,
     );
+    if credited > 0 {
+        println!(
+            "Free space check: an earlier run left {:.2} GB of target data; crediting {:.2} GB for this retry.",
+            reusable as f64 / 1e9,
+            credited as f64 / 1e9,
+        );
+    }
 
-    if free < needed {
+    if free_after_credit < needed {
         return Err(anyhow!(
-            "Insufficient free space: need ~{:.2} GB, have {:.2} GB. Free up space or use a larger disk.",
+            "Insufficient free space: need ~{:.2} GB, have {:.2} GB after counting {:.2} GB of reusable target data. Free up space or use a larger disk.",
             needed as f64 / 1e9,
-            free as f64 / 1e9,
+            free_after_credit as f64 / 1e9,
+            credited as f64 / 1e9,
         ));
     }
     Ok(())
@@ -223,6 +327,57 @@ pub(crate) fn prepare_composefs_storage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reusable_store_measurement_uses_xfs_image_without_double_counting() {
+        let cases = [
+            ("xfs backing image", true, Some(20), Some(5), 20),
+            ("xfs directory fallback", true, None, Some(5), 5),
+            ("native store", false, Some(20), Some(5), 5),
+            ("unavailable measurements", true, None, None, 0),
+        ];
+
+        for (name, uses_loopback, image_bytes, store_bytes, expected) in cases {
+            assert_eq!(
+                reusable_composefs_store_bytes_for(uses_loopback, image_bytes, store_bytes),
+                expected,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn loopback_measurement_counts_allocated_blocks_not_sparse_file_size() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        let image = tempfile::NamedTempFile::new().unwrap();
+        image.as_file().set_len(GIB).unwrap();
+
+        let allocated = du_allocated_bytes(image.path().to_str().unwrap()).unwrap();
+        assert!(
+            allocated < GIB,
+            "sparse image has {allocated} allocated bytes despite a {GIB}-byte apparent size"
+        );
+    }
+
+    #[test]
+    fn interrupted_target_data_is_credited_up_to_the_target_share() {
+        const GB: u64 = 1_000_000_000;
+        let cases = [
+            ("no leftovers", 31 * GB, 0, 4 * GB, 31 * GB),
+            ("reused data", 31 * GB, 20 * GB, 4 * GB, 51 * GB),
+            ("credit cap", 31 * GB, 50 * GB, 4 * GB, 51 * GB),
+            ("empty disk", 0, 3 * GB, 4 * GB, 3 * GB),
+            ("saturating addition", u64::MAX - 1, 10, 4 * GB, u64::MAX),
+        ];
+
+        for (name, free, reusable, target, expected) in cases {
+            assert_eq!(
+                usable_free_bytes(free, reusable, target),
+                expected,
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn only_xfs_needs_the_loopback_store() {
