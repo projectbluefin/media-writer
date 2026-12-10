@@ -431,6 +431,109 @@ func TestRemoveWindowsRefusesBeforeTheCommitPoint(t *testing.T) {
 	}
 }
 
+// toVarMoved walks a confirmed removal to the step that deletes WinRE: C:
+// and the MSR are gone and /var is on its own partition.
+func toVarMoved(t *testing.T) *rwFixture {
+	t.Helper()
+	fx := newRWFixture(t)
+	fx.r.Drive = true
+	if err := fx.r.run(true); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	writeFile(t, fx.path("proc/cmdline"), []byte("root=UUID=x rw\n"))
+	fx.mountinfo(mRoot)
+	if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	fx.mountinfo(mRoot, "8:7 /var xfs /dev/vda7")
+	fx.sys.calls = nil
+	return fx
+}
+
+func TestConfirmationRecordsTheWinRESet(t *testing.T) {
+	fx := newRWFixture(t)
+	fx.r.Drive = true
+	if err := fx.r.run(true); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	if w := fx.state().WinRE; len(w) != 1 || w[0].Number != 6 || w[0].Unique != rwWinREGUI {
+		t.Fatalf("confirmed WinRE %+v", w)
+	}
+}
+
+// Only the WinRE set the person confirmed may go. A recovery partition that
+// appears later (another Windows on the disk) or replaces the confirmed one
+// stops the removal before anything is deleted.
+func TestWinREThatChangedAfterTheConfirmationIsNotDeleted(t *testing.T) {
+	cases := map[string]func(fx *rwFixture){
+		"another WinRE appeared": func(fx *rwFixture) {
+			fx.parts = append(fx.parts, part{typeWinRE, "eeeeeeee-0000-0000-0000-000000000008", 285000, 5000})
+			fx.writeDisk()
+		},
+		"the WinRE is a different partition": func(fx *rwFixture) {
+			fx.parts[5].guid = "eeeeeeee-0000-0000-0000-000000000009"
+			fx.writeDisk()
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			fx := toVarMoved(t)
+			change(fx)
+			err := fx.r.run(false)
+			var r refusal
+			if !errors.As(err, &r) || !strings.Contains(r.msg, "WinRE partitions changed") {
+				t.Fatalf("not refused: %v", err)
+			}
+			for _, c := range fx.sys.calls {
+				if strings.Contains(c, "--delete") || strings.Contains(c, " -N ") {
+					t.Fatalf("the disk changed after a refusal: %s", c)
+				}
+			}
+			if s := fx.state(); s.Stage != "var-moved" {
+				t.Fatalf("stage %s after a refusal", s.Stage)
+			}
+		})
+	}
+}
+
+// Without the partition's name there is no in-use check, so nothing is
+// deleted.
+func TestWinREThatCannotBeResolvedIsNotDeleted(t *testing.T) {
+	fx := toVarMoved(t)
+	os.Remove(fx.path("sys/class/block/vda6"))
+	os.RemoveAll(fx.path("sys/devices/vda/vda6"))
+	err := fx.r.run(false)
+	var r refusal
+	if !errors.As(err, &r) || !strings.Contains(r.msg, "cannot be checked") {
+		t.Fatalf("not refused: %v", err)
+	}
+	for _, c := range fx.sys.calls {
+		if strings.Contains(c, "--delete") {
+			t.Fatalf("deleted without the in-use check: %s", c)
+		}
+	}
+	if s := fx.state(); s.Stage != "var-moved" {
+		t.Fatalf("stage %s after a refusal", s.Stage)
+	}
+}
+
+// A run that stopped after the WinRE write finds no WinRE and continues.
+func TestWinREAlreadyDeletedResumes(t *testing.T) {
+	fx := toVarMoved(t)
+	fx.parts[5] = part{}
+	fx.writeDisk()
+	if err := fx.r.run(false); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	calls := strings.Join(fx.sys.calls, "\n")
+	if strings.Contains(calls, "--delete") || !strings.Contains(calls, "-N 5 /dev/vda") {
+		t.Fatalf("calls:\n%s", calls)
+	}
+	if s := fx.state(); s.Stage != "done" {
+		t.Fatalf("stage %s", s.Stage)
+	}
+}
+
 func TestConversionMustLeaveNothingFromWindows(t *testing.T) {
 	fx := newRWFixture(t)
 	fx.r.Drive = true

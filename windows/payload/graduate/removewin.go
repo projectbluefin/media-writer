@@ -89,11 +89,14 @@ type rwState struct {
 	Record        graduationRecord `json:"record"`
 	Disk          string           `json:"disk"`
 	Windows       []rwPart         `json:"windows,omitempty"`
-	VarPartUUID   string           `json:"varPartUuid,omitempty"`
-	VarFSUUID     string           `json:"varFsUuid,omitempty"`
-	VarFS         string           `json:"varFs,omitempty"`
-	Converted     []string         `json:"converted,omitempty"`
-	Reason        string           `json:"reason,omitempty"`
+	// WinRE is the recovery set the person confirmed. growRoot deletes
+	// exactly this set, never one that appeared later.
+	WinRE       []rwPart `json:"winre,omitempty"`
+	VarPartUUID string   `json:"varPartUuid,omitempty"`
+	VarFSUUID   string   `json:"varFsUuid,omitempty"`
+	VarFS       string   `json:"varFs,omitempty"`
+	Converted   []string `json:"converted,omitempty"`
+	Reason      string   `json:"reason,omitempty"`
 }
 
 type nativeBoot struct {
@@ -494,7 +497,7 @@ func (r *removeWindows) start() (*rwState, error) {
 	}
 	rec, room, _ := r.graduation()
 	ri, _ := r.root(ms)
-	s := &rwState{Stage: "confirmed", ConfirmedAt: r.Now().UTC().Format(time.RFC3339), Room: room, Record: *rec, Disk: ri.Disk, Windows: st.Windows}
+	s := &rwState{Stage: "confirmed", ConfirmedAt: r.Now().UTC().Format(time.RFC3339), Room: room, Record: *rec, Disk: ri.Disk, Windows: st.Windows, WinRE: st.WinRE}
 	// Keep the records on the Linux root: the Windows volume goes away.
 	for _, c := range []struct {
 		path string
@@ -511,7 +514,7 @@ func (r *removeWindows) start() (*rwState, error) {
 	if err := r.saveState(s); err != nil {
 		return nil, err
 	}
-	r.say("confirmed; Windows partitions %v", partNumbers(st.Windows))
+	r.say("confirmed; Windows partitions %v, WinRE %v", partNumbers(st.Windows), partNumbers(st.WinRE))
 	return s, nil
 }
 
@@ -957,7 +960,33 @@ func (r *removeWindows) verifyVar(s *rwState) (string, error) {
 	return "", errRebootRequired
 }
 
-// growRoot deletes WinRE and lets root take the space after it.
+// winreToDelete compares the WinRE partitions on the disk now with the set
+// the person confirmed. It returns the set to delete: all of it when the
+// disk still has exactly that set, nothing when an earlier run already
+// deleted it (sfdisk deletes the set in one GPT write, so a resumed run sees
+// all of it or none of it). Any other difference is a refusal, for example
+// the recovery partition of another Windows that appeared after the
+// confirmation.
+func winreToDelete(t gptTable, confirmed []rwPart) ([]rwPart, error) {
+	var now []rwPart
+	for _, e := range t.Entries {
+		if e.Type == typeWinRE {
+			now = append(now, rwPart{Number: e.Number, Unique: e.Unique, Type: e.Type, FirstLBA: e.FirstLBA, LastLBA: e.LastLBA})
+		}
+	}
+	switch {
+	case len(now) == 0:
+		return nil, nil
+	case samePlan(now, confirmed):
+		return now, nil
+	default:
+		return nil, refuse("the WinRE partitions changed since the confirmation (now %v, confirmed %v); nothing was deleted",
+			partNumbers(now), partNumbers(confirmed))
+	}
+}
+
+// growRoot deletes the confirmed WinRE set and lets root take the space
+// after it.
 func (r *removeWindows) growRoot(s *rwState) (string, error) {
 	ms, err := r.mounts()
 	if err != nil {
@@ -967,18 +996,21 @@ func (r *removeWindows) growRoot(s *rwState) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var winre []rwPart
-	for _, e := range ri.Table.Entries {
-		if e.Type == typeWinRE {
-			winre = append(winre, rwPart{Number: e.Number, Unique: e.Unique, Type: e.Type, FirstLBA: e.FirstLBA, LastLBA: e.LastLBA})
-		}
+	winre, err := winreToDelete(ri.Table, s.WinRE)
+	if err != nil {
+		return "", err
 	}
 	if len(winre) > 0 {
 		args := []string{"--no-reread", "--no-tell-kernel", "--delete", "/dev/" + ri.Disk}
 		for _, p := range winre {
 			name, err := r.partName(ri.Disk, p.Number)
-			if err == nil && r.inUse(ms, name) {
-				return "", refuse("WinRE %s is in use", name)
+			if err != nil {
+				// Without the name there is no in-use check: fail closed,
+				// as deleteWindows does.
+				return "", refuse("WinRE partition %d cannot be checked (%v); nothing was deleted", p.Number, err)
+			}
+			if r.inUse(ms, name) {
+				return "", refuse("WinRE %s is in use; nothing was deleted", name)
 			}
 			args = append(args, strconv.Itoa(p.Number))
 		}
