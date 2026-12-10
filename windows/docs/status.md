@@ -169,15 +169,21 @@ The move refuses composefs (no `/boot`).
   refuses both with and without `-remove-partition`, and that the partitions and boot files stay. The last uninstall uses
   `-remove-partition -remove-linux`.
 
-## "Replace Windows", stage 4 (Remove Windows): engine only, unproven, 2026-12-06
+## "Replace Windows", stage 4 (Remove Windows): engine and E2E stage, unproven, 2026-12-10
 
 Stage 4 deletes Windows and gives its space to Linux. The decisions are in
-#35 (comments 7443807905 and 7443812991). This first part is the engine,
-`wootc-graduate remove-windows`. No screen offers it, and no E2E has run it.
+#35 (comments 7443807905 and 7443812991). The engine is
+`wootc-graduate remove-windows`. The Linux app dialog (#376) starts it. The
+`remove_windows` input of `windows-e2e-nightly.yml` tests it. No E2E run has
+passed it in this repository yet (not run).
 
 - The app offers it after 3 native boots and 24 hours. In E2E drive mode,
-  there is no wait. `wootc-remove-windows.service` counts the boots.
-- After the confirmation, it copies each bridged folder into Linux. It turns
+  there is no wait. `wootc-remove-windows.service` counts the boots. The deployer
+  enables it, so that the boots count before the offer. Until the person
+  confirms, it only counts the boot.
+- After the confirmation, it copies each bridged folder into Linux. When an
+  app keeps a folder open, it stops with a message that names the app. The
+  next run continues. It turns
   off the bridge, drops `wootc.host_uuid=` from the native entry, and puts the
   Linux firmware entry first. Then the computer restarts.
 - On a boot without Windows, it deletes C: and the MSR in one GPT write. This
@@ -186,7 +192,9 @@ Stage 4 deletes Windows and gives its space to Linux. The decisions are in
 - A new partition in the space of C: becomes `/var`. The next boot copies
   `/var` in the initramfs (`wootc-varmove.service`), compares the copy and
   adds it to the fstab.
-- Then it deletes WinRE, and root grows into its space. Last, it removes the
+- Then it deletes WinRE, and root grows into its space. It deletes only the
+  WinRE partitions that it recorded at the confirmation. It refuses when they
+  changed, or when it cannot check that they are not in use. Last, it removes the
   Windows Boot Manager entry, `EFI/Microsoft` and the Phase 2 files.
 - Each step writes its stage to `/var/lib/wootc/remove-windows.json` on the
   Linux root. Until the commit point, Windows still starts after a refusal.
