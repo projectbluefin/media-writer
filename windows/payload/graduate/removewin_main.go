@@ -85,10 +85,7 @@ func removeWindowsMain(args []string) int {
 		}
 		return 0
 	case "boot":
-		if err := r.noteBoot(); err != nil {
-			fmt.Fprintln(os.Stderr, "remove-windows: note boot:", err)
-		}
-		if s, err := r.loadState(); err != nil || s == nil {
+		if !r.bootStep() {
 			return 0
 		}
 		*resume, *reboot = true, true

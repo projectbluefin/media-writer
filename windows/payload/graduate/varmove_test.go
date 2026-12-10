@@ -107,6 +107,24 @@ func TestVarMoveCopiesVarAndAddsItToFstab(t *testing.T) {
 	}
 }
 
+// wootc-varmove.service runs only on a boot armed with wootc.varmove=. Even
+// then, without the confirmed state file it copies nothing.
+func TestVarMoveWithoutStateDoesNothing(t *testing.T) {
+	fx, v, _ := varMoveFixture(t)
+	delete(fx.tools.trees[fx.dev("vda3")], "ostree/deploy/default/var/lib/wootc/remove-windows.json")
+	err := v.run()
+	var r refusal
+	if !errors.As(err, &r) || !strings.Contains(r.msg, "no stage 4 state") {
+		t.Fatalf("not refused: %v", err)
+	}
+	if got := fx.tools.files[fx.dev("vda2")]; len(got) != 0 {
+		t.Fatalf("the /var partition was written: %v", got)
+	}
+	if old := fx.tools.files[fx.dev("vda3")]; old != nil && old["ostree/deploy/default/var/home/alice/Documents/a.txt"] == "" {
+		t.Fatal("the old /var changed")
+	}
+}
+
 func TestVarMoveRefusals(t *testing.T) {
 	cases := map[string]func(fx *fixture, v *varMove){
 		"another partition": func(fx *fixture, v *varMove) { v.cmd["wootc.varmove"] = rootGUID },

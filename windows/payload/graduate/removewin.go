@@ -393,6 +393,20 @@ func (r *removeWindows) offerReasons(s *rwState, ms []mountEntry, st *rwStatus) 
 	return reasons
 }
 
+// bootStep is `remove-windows boot`, run by wootc-remove-windows.service on
+// every boot of the installed system. It counts a native boot toward the
+// offer and reports whether a confirmed removal waits to continue. Without
+// the state file (nobody confirmed) it does nothing else: the unit is enabled
+// at deploy time so that the boots count before the offer, and it changes no
+// disk until the person confirms.
+func (r *removeWindows) bootStep() (resume bool) {
+	if err := r.noteBoot(); err != nil {
+		fmt.Fprintln(os.Stderr, "remove-windows: note boot:", err)
+	}
+	s, err := r.loadState()
+	return err == nil && s != nil
+}
+
 // noteBoot records a healthy native boot (wootc-remove-windows.service runs
 // at multi-user.target). Boots from root.disk do not count.
 func (r *removeWindows) noteBoot() error {

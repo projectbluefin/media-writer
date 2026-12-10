@@ -292,6 +292,42 @@ func TestNoteBootCountsNativeBootsOnce(t *testing.T) {
 	}
 }
 
+// wootc-remove-windows.service runs `boot` on every boot from deploy time.
+// Until the person confirms, it only counts the boot: no tool runs and no
+// state appears. The count is what makes the offer possible at all.
+func TestBootWithoutConfirmationOnlyCountsTheBoot(t *testing.T) {
+	fx := newRWFixture(t)
+	if fx.r.bootStep() {
+		t.Fatal("boot wants to continue a removal nobody confirmed")
+	}
+	if len(fx.sys.calls) != 0 {
+		t.Fatalf("boot ran tools without a confirmation: %v", fx.sys.calls)
+	}
+	if _, err := os.Stat(fx.path(rwStateFile)); !os.IsNotExist(err) {
+		t.Fatalf("boot wrote a state file: %v", err)
+	}
+	if n := len(fx.r.boots()); n != 1 {
+		t.Fatalf("%d boots recorded, want 1", n)
+	}
+	// Three such boots over a day make the offer; boot alone never removes.
+	fx.boots(3, fx.now.Add(-25*time.Hour))
+	st, err := fx.r.status()
+	if err != nil || !st.Offered {
+		t.Fatalf("not offered after the counted boots: %+v %v", st, err)
+	}
+	if fx.r.bootStep() || len(fx.sys.calls) != 0 {
+		t.Fatalf("boot acted after the offer, before a confirmation: %v", fx.sys.calls)
+	}
+	// After the confirmation, boot continues it.
+	fx.r.Drive = true
+	if err := fx.r.run(true); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	if !fx.r.bootStep() {
+		t.Fatal("boot does not continue a confirmed removal")
+	}
+}
+
 func TestRemoveWindowsWalksEveryStepToDone(t *testing.T) {
 	fx := newRWFixture(t)
 	fx.r.Drive = true
