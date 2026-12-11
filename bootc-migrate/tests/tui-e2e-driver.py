@@ -211,6 +211,8 @@ class TuiDriver:
         # Cached normalized waitpid result, so the navigation failure path
         # can report a child's exit status without reaping it twice.
         self.exit_code = None
+        # The pty may close just before the child becomes waitable.
+        self.pty_eof = False
         # Whether the last synced_check() read a frame the TUI actually
         # repainted (False: it never answered the nudge — event loop
         # stalled — and the grid it read may be stale).
@@ -334,6 +336,7 @@ class TuiDriver:
         while time.monotonic() < deadline:
             if not self._drain(0.2):
                 eof = True
+                self.pty_eof = True
                 break
             if self.last_data > start and time.monotonic() - self.last_data >= 0.5:
                 self.last_sync_settled = True
@@ -599,6 +602,9 @@ def goto_screen(driver: TuiDriver, target: int, attempts: int = 12,
         cur = driver.synced_check(lambda: current_wizard_screen(driver))
         if not driver.last_sync_settled:
             rc = driver.poll_exit()
+            if rc is None and driver.pty_eof:
+                # The pty can close just before the child is reapable.
+                rc = driver.wait_exit(5)
             if rc is not None:
                 driver.fail(f"TUI exited with rc={rc} ({label})")
             stalls += 1

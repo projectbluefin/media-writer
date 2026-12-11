@@ -21,6 +21,7 @@ class TuiDriverExitTests(unittest.TestCase):
         driver = object.__new__(driver_module.TuiDriver)
         driver.last_data = 0.0
         driver.last_sync_settled = False
+        driver.pty_eof = False
         driver.force_repaint = mock.Mock()
         driver._drain = mock.Mock(return_value=False)
 
@@ -28,7 +29,33 @@ class TuiDriverExitTests(unittest.TestCase):
 
         self.assertEqual(result, "screen state")
         self.assertFalse(driver.last_sync_settled)
+        self.assertTrue(driver.pty_eof)
         driver._drain.assert_called_once_with(0.2)
+
+    def test_navigation_waits_for_child_after_pty_eof(self):
+        driver = mock.Mock()
+        driver.last_sync_settled = False
+        driver.pty_eof = True
+        driver.synced_check.return_value = None
+        driver.poll_exit.return_value = None
+
+        class ExpectedFailure(Exception):
+            pass
+
+        failure_messages = []
+
+        def capture_failure(message):
+            failure_messages.append(message)
+            raise ExpectedFailure
+
+        driver.wait_exit.return_value = 23
+        driver.fail.side_effect = capture_failure
+
+        with self.assertRaises(ExpectedFailure):
+            driver_module.goto_screen(driver, target=1, max_stalls=1)
+
+        driver.wait_exit.assert_called_once_with(5)
+        self.assertIn("rc=23", failure_messages[0])
 
     def test_navigation_reports_child_exit_code_on_eof(self):
         driver = driver_module.TuiDriver(
