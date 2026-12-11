@@ -47,12 +47,6 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   pull. A power cut no longer makes the next run fail just because the earlier
   run left target data behind.
 
-### Fixed (/boot remount on Fedora 45 Bluefin, tuna-os/media-writer#167)
-- The migration remounts `/sysroot` and `/boot` with `remount,bind,rw` when
-  a plain `remount,rw` fails. On Fedora 45 Bluefin the plain remount of
-  `/boot` failed now and then ("btrfs: Unknown parameter 'fd'"), and the
-  migration stopped before it changed anything.
-
 ### Fixed (himachal, Utah to Ohio, 2026-12-04)
 - The first-boot repair checks the identity manifest on up to 8 threads
   (`BOOTC_MIGRATE_REPAIR_JOBS`). It shows its progress on the boot splash
