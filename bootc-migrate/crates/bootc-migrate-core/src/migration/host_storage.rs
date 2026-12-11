@@ -255,8 +255,7 @@ pub fn check_free_space(
         .with_context(|| format!("failed to determine the size of target image {target_image}"))?;
     let free = crate::preflight::get_free_space(COMPOSEFS_STORE_PATH)
         .or_else(|_| crate::preflight::get_free_space("/sysroot"))?;
-    let reflink_available =
-        store_reflink_available(reflink_available, needs_loopback(fs_type));
+    let reflink_available = store_reflink_available(reflink_available, needs_loopback(fs_type));
     let imported = if import_source { ostree_size } else { 0 };
     let needed = required_free_bytes(imported, target_size, reflink_available);
     let reusable = reusable_target_bytes(target_image, fs_type, reflink_available);
