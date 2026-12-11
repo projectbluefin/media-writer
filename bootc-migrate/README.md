@@ -764,8 +764,8 @@ and push to `main` runs a round-robin slice of the gating cells (see the
 | package install (exploratory) | Ubuntu Cloud → fedora-bootc:43 (cross-family) | ext4 | 40G |
 
 Of the composefs migration cells, the two `xfs*` cells and the `btrfs on
-LUKS` cell exercise the ext4-loopback composefs store (XFS has no fs-verity;
-fs-verity fails on btrfs on dm-crypt, #431); plain btrfs and ext4 seal in
+LUKS` cell exercise the ext4-loopback composefs store. XFS has no fs-verity,
+and fs-verity fails on btrfs on dm-crypt (#431). Plain btrfs and ext4 seal in
 place.
 
 ## Layout

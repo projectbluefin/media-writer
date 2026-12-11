@@ -50,8 +50,8 @@ into `/sysroot/composefs/objects`. Reflink is fast and uses no extra disk
 space on btrfs.
 
 The Phase 0 free-space estimate counts the source repo at **1.1×** when
-reflink is available (vs 1.5× without, or when the store is the ext4 loopback
-on dm-crypt). It also counts space for two expanded
+reflink is available. It uses 1.5× without reflink, or when the store is the
+ext4 loopback on dm-crypt. It also counts space for two expanded
 copies of the target image (ComposeFS and podman fallback storage) and 5 GiB of
 temporary initrd-rebuild headroom.
 
@@ -113,9 +113,9 @@ the tool detects the mount with `findmnt` and skips creation.
 ### Phase 1 — OSTree object import
 
 On XFS, the source-repo part of the estimate uses a **1.5× multiplier**.
-Phase 1 copies into the ext4 loopback, and a reflink cannot cross from XFS into
-another filesystem, so it makes full copies even when the XFS volume supports
-reflink. This is slower and uses more space. The same holds for btrfs on
+Phase 1 copies into the ext4 loopback. A reflink cannot cross from XFS into
+another filesystem, so Phase 1 makes full copies even when the XFS volume
+supports reflink. This is slower and uses more space. The same holds for btrfs on
 dm-crypt, whose store is also the loopback.
 
 ### Phase 3 — EROFS seal
