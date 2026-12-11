@@ -108,7 +108,7 @@ e2e-package-workstation: build test
     sudo -E env PATH="{{env_var_or_default('PATH', '/usr/bin:/usr/sbin:/usr/local/bin')}}" \
       E2E_MODE="package-install" \
       E2E_PACKAGE_BASE="fedora-workstation" \
-      TARGET_IMAGE="ghcr.io/ublue-os/bluefin:stable" \
+      TARGET_IMAGE="ghcr.io/projectbluefin/bluefin:stable" \
       DISK_SIZE="60G" \
       FILESYSTEM="btrfs" \
       E2E_EXPECT_OS_ID="bluefin" \

@@ -605,7 +605,7 @@
   # ext4 /boot partition before the VM boots.
   base: package/fedora-workstation
   package_base: fedora-workstation
-  target: ghcr.io/ublue-os/bluefin:stable
+  target: ghcr.io/projectbluefin/bluefin:stable
   mode: package-install
   filesystem: btrfs
   disk_size: 60G
