@@ -62,6 +62,14 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   migration stopped before it changed anything. Port of
   tuna-os/media-writer#179.
 
+### Fixed (btrfs on LUKS, #431)
+- On btrfs on dm-crypt (LUKS), the composefs store lives in an ext4
+  loopback image, as it does on XFS. A store written on btrfs on LUKS failed
+  fs-verity ("FILE CORRUPTED") on kernels 7.2.5 to 7.3.8, and the integrity
+  check refused the migration, so a Bluefin installed with "encrypt my data"
+  could not move to Dakota. The image file is created without
+  copy-on-write. Port of tuna-os/media-writer#185.
+
 ### Fixed (retry after an interrupted migration)
 - The free-space check counts target data left by an interrupted run. A retry
   can reuse the target image and native ComposeFS store; on XFS it also counts
