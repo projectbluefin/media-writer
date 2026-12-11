@@ -193,4 +193,46 @@ mod tests {
             assert_eq!(has_tpm2_token(input), expected, "{input}");
         }
     }
+
+    #[test]
+    fn reads_pcr_sets_and_flags_only_pcr7_bindings() {
+        let cases: [(&str, Vec<Option<Vec<u64>>>, bool); 6] = [
+            (
+                r#"{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[0,7]}}}"#,
+                vec![Some(vec![0, 7])],
+                true,
+            ),
+            (
+                r#"{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[0,2]}}}"#,
+                vec![Some(vec![0, 2])],
+                false,
+            ),
+            (
+                r#"{"tokens":{"0":{"type":"systemd-tpm2"}}}"#,
+                vec![None],
+                true,
+            ),
+            (
+                r#"{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":["x"]}}}"#,
+                vec![None],
+                true,
+            ),
+            (r#"{"tokens":{"0":{"type":"systemd-fido2"}}}"#, vec![], true),
+            (
+                r#"{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[0,7]},"1":{"type":"systemd-tpm2","tpm2-pcrs":[0,2]}}}"#,
+                vec![Some(vec![0, 7]), Some(vec![0, 2])],
+                true,
+            ),
+        ];
+
+        for (input, expected, needs_reenrolling) in cases {
+            let pcr_sets = tpm2_pcr_sets(input);
+            assert_eq!(pcr_sets, expected, "{input}");
+            let luks = Tpm2UnlockedLuks {
+                device: "/dev/vda3".into(),
+                pcr_sets,
+            };
+            assert_eq!(luks.may_need_reenrolling(), needs_reenrolling, "{input}");
+        }
+    }
 }

@@ -672,6 +672,34 @@ mod tests {
         );
         assert_eq!(gate(&r, false, false), MigrationGate::Proceed);
 
+        r.tpm2_unlocked_luks[0].pcr_sets = vec![Some(vec![0, 2])];
+        assert!(
+            readiness_issues(&r)
+                .iter()
+                .all(|issue| !issue.contains("/dev/vda3")),
+            "{:#?}",
+            readiness_issues(&r)
+        );
+
+        r.tpm2_unlocked_luks[0].pcr_sets = vec![None];
+        assert!(
+            readiness_issues(&r)
+                .iter()
+                .any(|issue| issue.contains("/dev/vda3")),
+            "{:#?}",
+            readiness_issues(&r)
+        );
+
+        r.tpm2_unlocked_luks[0].pcr_sets = vec![Some(vec![0, 7]), Some(vec![0, 2])];
+        let issues = readiness_issues(&r);
+        let issue = issues
+            .iter()
+            .find(|issue| issue.contains("/dev/vda3"))
+            .expect("multiple TPM2 bindings should name the affected disk");
+        assert!(issue.contains("0+7") && issue.contains("0+2"), "{issue}");
+
+        r.tpm2_unlocked_luks[0].pcr_sets = vec![Some(vec![7])];
+
         r.esp_ready_for_systemd_boot = false;
         assert!(
             readiness_issues(&r)
