@@ -71,6 +71,19 @@ case "$FILESYSTEM" in
     xfs+crypt|btrfs+crypt) IS_LUKS=true ;;
     xfs+lvm+crypt) IS_LUKS=true; IS_LVM=true ;;
 esac
+E2E_TPM_UNLOCK="${E2E_TPM_UNLOCK:-0}"
+case "$E2E_TPM_UNLOCK" in
+    0|1) ;;
+    *) echo "ERROR: E2E_TPM_UNLOCK must be 0 or 1"; exit 1 ;;
+esac
+if [ "$E2E_TPM_UNLOCK" = "1" ] && [ "$IS_LUKS" != true ]; then
+    echo "ERROR: E2E_TPM_UNLOCK=1 requires an encrypted root filesystem"
+    exit 1
+fi
+if [ "$E2E_TPM_UNLOCK" = "1" ] && [ "$E2E_MODE" != "composefs-migrate" ]; then
+    echo "ERROR: E2E_TPM_UNLOCK=1 requires E2E_MODE=composefs-migrate"
+    exit 1
+fi
 # Filesystem made on the root (and dedicated /var) device: "btrfs" for
 # btrfs+crypt, "xfs" for xfs+crypt and xfs+lvm+crypt, FILESYSTEM otherwise.
 ROOT_FSTYPE="${FILESYSTEM%%+*}"
@@ -1454,8 +1467,8 @@ if [ "$IS_LUKS" = true ]; then
     exec 9<>"$PW_FIFO"   # hold the FIFO open so QEMU's reader never sees EOF
     QEMU_STDIN="$PW_FIFO"
     (
-        # Answer the LUKS prompt on EVERY boot — the initial boot and the
-        # post-migration reboot both prompt. The loop calls `count_luks_prompts`,
+        # Answer the LUKS prompt on every boot that needs the passphrase. The
+        # loop calls `count_luks_prompts`,
         # a Perl filter that strips escape codes and kernel timestamps before
         # counting matching log lines. The prompt has no trailing newline, so a
         # line-buffered `tail | read` watcher never sees it when boot stalls
@@ -3665,6 +3678,37 @@ fi
 seed_ownership_fixture
 capture_health_baseline
 hold_timed_updaters
+if [ "$E2E_TPM_UNLOCK" = "1" ]; then
+    step "=== TPM2: enroll the source disk against PCR 7 ==="
+    ssh $SSH_OPTS root@localhost bash -s -- "$LUKS_PASSPHRASE" <<'TPMSOURCE'
+set -euo pipefail
+passphrase=$1
+source=$(findmnt -n -o SOURCE /sysroot)
+source=${source%%\[*}
+device=$(lsblk -l -n -s -p -o NAME,TYPE "$source" \
+    | awk '$2 == "crypt" { backing=1; next } backing { print $1; exit }')
+test -n "$device" || { echo "FAIL: no LUKS device backs /sysroot"; exit 1; }
+cryptsetup isLuks "$device"
+keyfile=$(mktemp /run/e2e-luks-key.XXXXXXXX)
+trap 'rm -f "$keyfile"' EXIT
+chmod 600 "$keyfile"
+printf '%s' "$passphrase" > "$keyfile"
+systemd-cryptenroll --unlock-key-file="$keyfile" \
+    --tpm2-device=auto --tpm2-pcrs=7 "$device"
+cryptsetup luksDump --dump-json-metadata "$device" \
+    | jq -e 'any(.tokens[]?; .type == "systemd-tpm2")' >/dev/null
+echo "OK: source disk $device has a TPM2 key slot bound to PCR 7"
+TPMSOURCE
+
+    TPM_SOURCE_PROMPTS_BEFORE=$(count_luks_prompts qemu.log)
+    reboot_vm_and_wait "TPM2 unlock on the source system"
+    TPM_SOURCE_PROMPTS_AFTER=$(count_luks_prompts qemu.log)
+    if [ "$TPM_SOURCE_PROMPTS_AFTER" -ne "$TPM_SOURCE_PROMPTS_BEFORE" ]; then
+        echo "FAIL: the source system asked for the passphrase after TPM enrollment"
+        exit 1
+    fi
+    echo "OK: the source system unlocked with the TPM without a passphrase prompt"
+fi
 step "=== Running migration inside VM ==="
 # Clean composefs state from previous runs so free-space check passes.
 if [ "$IS_PACKAGE_INSTALL" != true ]; then
@@ -3751,6 +3795,9 @@ if [ "$E2E_CROSS_FAMILY" = "1" ] && [ "$IS_PACKAGE_INSTALL" != true ]; then
     MIGRATE_CMD="$MIGRATE_CMD --accept-cross-base"
 fi
 
+if [ "$E2E_TPM_UNLOCK" = "1" ]; then
+    TPM_PROMPTS_BEFORE_MIGRATION=$(count_luks_prompts qemu.log)
+fi
 MIGRATE_START=$SECONDS
 {
     ssh $SSH_OPTS root@localhost "$MIGRATE_CMD" 2>&1 \
@@ -4124,6 +4171,55 @@ if [ $ATTEMPT -gt $MAX_ATTEMPTS ]; then
     exit 1
 fi
 assert_boot_id_changed "$PRE_MIGRATION_BOOT_ID" "migration reboot"
+
+if [ "$E2E_TPM_UNLOCK" = "1" ]; then
+    TPM_PROMPTS_AFTER_MIGRATION=$(count_luks_prompts qemu.log)
+    if [ "$TPM_PROMPTS_AFTER_MIGRATION" -le "$TPM_PROMPTS_BEFORE_MIGRATION" ]; then
+        echo "FAIL: the first systemd-boot migration boot did not ask for the disk passphrase"
+        exit 1
+    fi
+
+    TPM_PLAN_DEVICE=$(ssh $SSH_OPTS root@localhost bash <<'TPMPLAN'
+set -euo pipefail
+snap=$(find /var/log/bootc-migrate -maxdepth 1 -type f -name 'preflight-*.json' \
+    -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
+test -n "$snap" || { echo "FAIL: preflight snapshot is missing" >&2; exit 1; }
+jq -e '.tpm2_unlocked_luks | length == 1' "$snap" >/dev/null
+device=$(jq -r '.tpm2_unlocked_luks[0]' "$snap")
+test -b "$device" || { echo "FAIL: preflight disk $device is not present" >&2; exit 1; }
+printf '%s' "$device"
+TPMPLAN
+)
+    echo "OK: readiness snapshot named TPM-unlocked disk $TPM_PLAN_DEVICE"
+    reenroll_command="systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 $TPM_PLAN_DEVICE"
+    if ! grep -Fq -- "$reenroll_command" /tmp/e2e-migrate.log; then
+        echo "FAIL: readiness output did not give the TPM re-enrollment command"
+        exit 1
+    fi
+
+    ssh $SSH_OPTS root@localhost bash -s -- "$TPM_PLAN_DEVICE" "$LUKS_PASSPHRASE" <<'TPMREENROLL'
+set -euo pipefail
+device=$1
+passphrase=$2
+keyfile=$(mktemp /run/e2e-luks-key.XXXXXXXX)
+trap 'rm -f "$keyfile"' EXIT
+chmod 600 "$keyfile"
+printf '%s' "$passphrase" > "$keyfile"
+systemd-cryptenroll --wipe-slot=tpm2 --unlock-key-file="$keyfile" \
+    --tpm2-device=auto --tpm2-pcrs=7 "$device"
+cryptsetup luksDump --dump-json-metadata "$device" \
+    | jq -e 'any(.tokens[]?; .type == "systemd-tpm2")' >/dev/null
+echo "OK: TPM2 key slot enrolled on the migrated system"
+TPMREENROLL
+
+    reboot_vm_and_wait "TPM2 re-enrollment on the migrated system"
+    TPM_PROMPTS_AFTER_REENROLL=$(count_luks_prompts qemu.log)
+    if [ "$TPM_PROMPTS_AFTER_REENROLL" -ne "$TPM_PROMPTS_AFTER_MIGRATION" ]; then
+        echo "FAIL: the migrated system asked for the passphrase after TPM re-enrollment"
+        exit 1
+    fi
+    echo "OK: the migrated system unlocked with the TPM after re-enrollment"
+fi
 
 # 10. Run post-migration validation checks
 step "=== Running post-migration validation checks ==="

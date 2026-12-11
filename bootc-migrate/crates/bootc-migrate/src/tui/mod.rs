@@ -2481,6 +2481,7 @@ mod tests {
             grub_tools_available: true,
             sysroot_was_ro: false,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         });
         assert_eq!(app.image_list_state.selected(), Some(0));
         assert_eq!(
@@ -2589,6 +2590,7 @@ mod tests {
                 grub_tools_available: true,
                 sysroot_was_ro: false,
                 local_package_changes: Default::default(),
+                tpm2_unlocked_luks: Vec::new(),
             },
         ));
         let text = draw_to_text(&mut app);
@@ -2732,6 +2734,7 @@ mod tests {
                 grub_tools_available: true,
                 sysroot_was_ro: false,
                 local_package_changes: Default::default(),
+                tpm2_unlocked_luks: Vec::new(),
             },
         ));
         let text = draw_to_text(&mut app);
@@ -2804,6 +2807,7 @@ mod tests {
                     grub_tools_available: true,
                     sysroot_was_ro: false,
                     local_package_changes: Default::default(),
+                    tpm2_unlocked_luks: Vec::new(),
                 },
             ));
             let backend = TestBackend::new(100, 40);
@@ -2879,11 +2883,14 @@ mod tests {
                     removed_base_packages: vec!["firefox".into()],
                     ..Default::default()
                 },
+                tpm2_unlocked_luks: vec!["/dev/vda3".into()],
             },
         ));
         let text = draw_to_text(&mut app);
         assert!(text.contains("sl"), "missing layered package:\n{text}");
         assert!(text.contains("firefox"), "missing removed package:\n{text}");
+        assert!(text.contains("TPM unlock"), "missing TPM warning:\n{text}");
+        assert!(text.contains("/dev/vda3"), "missing TPM disk:\n{text}");
         assert!(text.contains("(warning)"), "expected warning row:\n{text}");
         assert!(
             !text.contains("(BLOCKER)"),

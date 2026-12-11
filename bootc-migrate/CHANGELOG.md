@@ -35,6 +35,13 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   The repair refuses symbolic links at every level of a storage path, so a
   user cannot make root change a file outside their own storage.
 
+### Fixed (TPM2 unlock after migration to systemd-boot, #443)
+- The readiness report and TUI name each LUKS disk that unlocks with the TPM
+  when the migration changes from shim to systemd-boot. PCR 7 changes, so the
+  first boot asks for the disk passphrase; the report gives the command to
+  enroll the TPM again. The preflight snapshot records the devices under
+  `tpm2_unlocked_luks`.
+
 ### Security (signature check of the target image, #399)
 - Before a route stages a Project Bluefin target image, the tool resolves
   the tag to the platform manifest digest and checks the keyless cosign

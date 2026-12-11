@@ -150,3 +150,12 @@ above), not in the podman install container.
   This reports failures fast before the job timeout.
 - **Always record the serial log** (`qemu.log`) and upload it on failure.
   Failures to unlock LUKS cause a silent hang on the console.
+
+## TPM2 enrollment across the bootloader switch
+
+This gating test moves Bluefin LTS to Dakota and checks TPM unlock. LUKS
+encrypts the root disk; a TPM key unlocks it. The source must start
+without a passphrase prompt. The first Dakota boot must ask for the passphrase
+after systemd-boot replaces shim. Enroll the TPM again; the next boot must
+unlock without a prompt. Run it locally with
+`E2E_TPM_UNLOCK=1 just e2e-luks`.

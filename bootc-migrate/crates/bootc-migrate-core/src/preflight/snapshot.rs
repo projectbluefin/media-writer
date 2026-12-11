@@ -151,6 +151,7 @@ mod tests {
             esp_detected: true,
             sysroot_was_ro: true,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         }
     }
 
@@ -184,6 +185,7 @@ mod tests {
         // level, not nested under a "report" key.
         assert!(json.contains("\"booted_backend\":\"Ostree\""));
         assert!(json.contains("\"local_package_changes\":"));
+        assert!(json.contains("\"tpm2_unlocked_luks\":"));
         assert!(!json.contains("\"report\":"));
     }
 

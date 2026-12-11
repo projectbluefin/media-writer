@@ -211,7 +211,26 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
             "rpm-ostree change that the target image does not include; it will not carry over: {line}"
         ));
     }
+    // Shim measures itself into PCR 7 and systemd-boot does not, so a TPM2
+    // key slot bound to PCR 7 stops working after the bootloader switch.
+    if tpm2_slots_need_reenrolling(report) {
+        for dev in &report.tpm2_unlocked_luks {
+            issues.push(format!(
+                "The disk {dev} unlocks with the TPM today. The switch to systemd-boot changes PCR 7, so the first boot asks for the disk passphrase. Then enroll the TPM again: systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 {dev}"
+            ));
+        }
+    }
     issues
+}
+
+/// Whether this migration replaces the shim boot chain with systemd-boot,
+/// changing PCR 7 for TPM2 key slots.
+pub fn tpm2_slots_need_reenrolling(report: &PreflightReport) -> bool {
+    !report.tpm2_unlocked_luks.is_empty()
+        && report.booted_backend == Some(Backend::Ostree)
+        && report.is_uefi
+        && report.nvram_writable
+        && report.esp_ready_for_systemd_boot
 }
 
 /// Print the readiness summary and the bootloader plan.
@@ -346,6 +365,7 @@ mod tests {
             grub_tools_available: true,
             sysroot_was_ro: false,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         }
     }
 
@@ -599,5 +619,58 @@ mod tests {
         assert!(issues.iter().any(|i| i.contains("firefox")), "{issues:?}");
         // Named, not refused: the user decides.
         assert_eq!(gate(&r, false, false), MigrationGate::Proceed);
+    }
+
+    #[test]
+    fn tpm2_reenrollment_is_named_only_for_a_systemd_boot_switch() {
+        let mut r = healthy();
+        r.tpm2_unlocked_luks = vec!["/dev/vda3".into()];
+        let issues = readiness_issues(&r);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue.contains("/dev/vda3") && issue.contains("systemd-cryptenroll")),
+            "{issues:?}"
+        );
+        assert_eq!(gate(&r, false, false), MigrationGate::Proceed);
+
+        r.esp_ready_for_systemd_boot = false;
+        assert!(
+            readiness_issues(&r)
+                .iter()
+                .all(|issue| !issue.contains("/dev/vda3")),
+            "{:#?}",
+            readiness_issues(&r)
+        );
+
+        r.esp_ready_for_systemd_boot = true;
+        r.nvram_writable = false;
+        assert!(
+            readiness_issues(&r)
+                .iter()
+                .all(|issue| !issue.contains("/dev/vda3")),
+            "{:#?}",
+            readiness_issues(&r)
+        );
+
+        r.nvram_writable = true;
+        r.is_uefi = false;
+        assert!(
+            readiness_issues(&r)
+                .iter()
+                .all(|issue| !issue.contains("/dev/vda3")),
+            "{:#?}",
+            readiness_issues(&r)
+        );
+
+        r.is_uefi = true;
+        r.booted_backend = Some(Backend::Composefs);
+        assert!(
+            readiness_issues(&r)
+                .iter()
+                .all(|issue| !issue.contains("/dev/vda3")),
+            "{:#?}",
+            readiness_issues(&r)
+        );
     }
 }

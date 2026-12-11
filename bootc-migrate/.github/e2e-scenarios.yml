@@ -58,6 +58,8 @@
   # The image sits in the composefs loopback and in podman storage
   # (the overlay-mount fallback), both on this root.
   disk_size: 60G
+  # Check TPM unlock before and after the switch to systemd-boot.
+  tpm_unlock: true
 - name: bluefin LTS -> dakota (LVM-on-LUKS, separate /var + composefs)
   base: ghcr.io/projectbluefin/bluefin:lts
   target: ghcr.io/projectbluefin/dakota:stable
