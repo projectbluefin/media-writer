@@ -55,6 +55,13 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   with "no staged deployment found after bootc switch". Port of
   tuna-os/media-writer#176.
 
+### Fixed (/boot remount on Fedora 45 Bluefin, #426)
+- The migration remounts `/sysroot` and `/boot` with `remount,bind,rw` when
+  a plain `remount,rw` fails. On Fedora 45 Bluefin the plain remount of
+  `/boot` failed now and then ("btrfs: Unknown parameter 'fd'"), and the
+  migration stopped before it changed anything. Port of
+  tuna-os/media-writer#179.
+
 ### Fixed (retry after an interrupted migration)
 - The free-space check counts target data left by an interrupted run. A retry
   can reuse the target image and native ComposeFS store; on XFS it also counts
