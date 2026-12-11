@@ -21,9 +21,10 @@ impl Tpm2UnlockedLuks {
     /// Whether a PCR 7 change may require the token to be enrolled again.
     pub fn may_need_reenrolling(&self) -> bool {
         self.pcr_sets.is_empty()
-            || self.pcr_sets.iter().any(|pcrs| {
-                pcrs.as_ref().map_or(true, |pcrs| pcrs.contains(&7))
-            })
+            || self
+                .pcr_sets
+                .iter()
+                .any(|pcrs| pcrs.as_ref().is_none_or(|pcrs| pcrs.contains(&7)))
     }
 
     /// PCR sets known to include PCR 7, formatted as `0+7` for enrollment.
