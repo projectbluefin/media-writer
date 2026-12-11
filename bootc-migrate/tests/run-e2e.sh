@@ -4237,7 +4237,7 @@ snap=$(find /var/log/bootc-migrate -maxdepth 1 -type f -name 'preflight-*.json' 
     -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
 test -n "$snap" || { echo "FAIL: preflight snapshot is missing" >&2; exit 1; }
 jq -e '.tpm2_unlocked_luks | length == 1' "$snap" >/dev/null
-device=$(jq -r '.tpm2_unlocked_luks[0]' "$snap")
+device=$(jq -r '.tpm2_unlocked_luks[0].device' "$snap")
 test -b "$device" || { echo "FAIL: preflight disk $device is not present" >&2; exit 1; }
 printf '%s' "$device"
 TPMPLAN

@@ -356,8 +356,8 @@ pub struct SystemInfo {
     pub sysroot_was_ro: bool,
     /// rpm-ostree changes on top of the booted image (OSTree hosts only).
     pub local_package_changes: super::LocalPackageChanges,
-    /// LUKS devices below /sysroot with a TPM2 key slot (OSTree hosts only).
-    pub tpm2_unlocked_luks: Vec<String>,
+    /// LUKS devices below /sysroot with a systemd TPM2 token (OSTree hosts only).
+    pub tpm2_unlocked_luks: Vec<super::tpm_unlock::Tpm2UnlockedLuks>,
 }
 
 impl SystemInfo {

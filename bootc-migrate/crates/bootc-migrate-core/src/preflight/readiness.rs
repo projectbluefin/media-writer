@@ -211,13 +211,45 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
             "rpm-ostree change that the target image does not include; it will not carry over: {line}"
         ));
     }
-    // Shim measures itself into PCR 7 and systemd-boot does not, so a TPM2
-    // key slot bound to PCR 7 stops working after the bootloader switch.
+    // Shim measures itself into PCR 7 and systemd-boot does not, so only a
+    // TPM2 key slot bound to PCR 7 is affected by the bootloader switch.
     if tpm2_slots_need_reenrolling(report) {
-        for dev in &report.tpm2_unlocked_luks {
-            issues.push(format!(
-                "The disk {dev} unlocks with the TPM today. The switch to systemd-boot changes PCR 7, so the first boot asks for the disk passphrase. Then enroll the TPM again: systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 {dev}"
-            ));
+        for luks in report
+            .tpm2_unlocked_luks
+            .iter()
+            .filter(|luks| luks.may_need_reenrolling())
+        {
+            let bindings = luks
+                .pcr_sets
+                .iter()
+                .map(|pcrs| match pcrs {
+                    Some(pcrs) => pcrs
+                        .iter()
+                        .map(u64::to_string)
+                        .collect::<Vec<_>>()
+                        .join("+"),
+                    None => "unreadable".to_string(),
+                })
+                .collect::<Vec<_>>();
+            let pcr7_bindings = luks.pcr7_bindings();
+            if pcr7_bindings.is_empty() {
+                issues.push(format!(
+                    "The PCR policy for the TPM2 token on {} could not be read. The systemd-boot switch changes PCR 7; check whether the token uses PCR 7 and preserve its original --tpm2-pcrs policy if you re-enroll it.",
+                    luks.device
+                ));
+            } else if luks.pcr_sets.len() == 1 && pcr7_bindings.len() == 1 {
+                let pcrs = &pcr7_bindings[0];
+                issues.push(format!(
+                    "The disk {} has a TPM2 token bound to PCRs {pcrs}. The switch to systemd-boot changes PCR 7, so the first boot asks for the disk passphrase. Then enroll the TPM again with the same PCR set: systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs={pcrs} {}",
+                    luks.device, luks.device
+                ));
+            } else {
+                issues.push(format!(
+                    "The disk {} has TPM2 token PCR bindings: {}. The systemd-boot switch changes PCR 7, so the first boot may ask for the disk passphrase. Preserve every original PCR binding when you re-enroll; do not reduce them to PCR 7 alone.",
+                    luks.device,
+                    bindings.join(", ")
+                ));
+            }
         }
     }
     issues
@@ -226,7 +258,10 @@ pub fn readiness_issues(report: &PreflightReport) -> Vec<String> {
 /// Whether this migration replaces the shim boot chain with systemd-boot,
 /// changing PCR 7 for TPM2 key slots.
 pub fn tpm2_slots_need_reenrolling(report: &PreflightReport) -> bool {
-    !report.tpm2_unlocked_luks.is_empty()
+    report
+        .tpm2_unlocked_luks
+        .iter()
+        .any(crate::preflight::tpm_unlock::Tpm2UnlockedLuks::may_need_reenrolling)
         && report.booted_backend == Some(Backend::Ostree)
         && report.is_uefi
         && report.nvram_writable
@@ -624,7 +659,10 @@ mod tests {
     #[test]
     fn tpm2_reenrollment_is_named_only_for_a_systemd_boot_switch() {
         let mut r = healthy();
-        r.tpm2_unlocked_luks = vec!["/dev/vda3".into()];
+        r.tpm2_unlocked_luks = vec![crate::preflight::tpm_unlock::Tpm2UnlockedLuks {
+            device: "/dev/vda3".into(),
+            pcr_sets: vec![Some(vec![7])],
+        }];
         let issues = readiness_issues(&r);
         assert!(
             issues

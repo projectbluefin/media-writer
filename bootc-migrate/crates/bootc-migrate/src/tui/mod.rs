@@ -2883,7 +2883,10 @@ mod tests {
                     removed_base_packages: vec!["firefox".into()],
                     ..Default::default()
                 },
-                tpm2_unlocked_luks: vec!["/dev/vda3".into()],
+                tpm2_unlocked_luks: vec![bootc_migrate_core::preflight::tpm_unlock::Tpm2UnlockedLuks {
+                    device: "/dev/vda3".into(),
+                    pcr_sets: vec![Some(vec![7])],
+                }],
             },
         ));
         let text = draw_to_text(&mut app);

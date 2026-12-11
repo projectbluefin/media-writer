@@ -37,10 +37,10 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ### Fixed (TPM2 unlock after migration to systemd-boot, #443)
 - The readiness report and TUI name each LUKS disk that unlocks with the TPM
-  when the migration changes from shim to systemd-boot. PCR 7 changes, so the
-  first boot asks for the disk passphrase; the report gives the command to
-  enroll the TPM again. The preflight snapshot records the devices under
-  `tpm2_unlocked_luks`.
+  when a systemd-boot switch changes a PCR 7 binding. The report includes the
+  original PCR set in its re-enrollment guidance, so users keep any additional
+  PCRs they chose. The preflight snapshot records each device and its TPM2
+  token PCR sets under `tpm2_unlocked_luks`.
 
 ### Security (signature check of the target image, #399)
 - Before a route stages a Project Bluefin target image, the tool resolves

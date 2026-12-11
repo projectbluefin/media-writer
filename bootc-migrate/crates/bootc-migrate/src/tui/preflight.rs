@@ -211,9 +211,22 @@ impl PreflightTuiState {
         }
 
         if bootc_migrate_core::preflight::readiness::tpm2_slots_need_reenrolling(report) {
-            for dev in &report.tpm2_unlocked_luks {
+            for luks in report
+                .tpm2_unlocked_luks
+                .iter()
+                .filter(|luks| luks.may_need_reenrolling())
+            {
+                let bindings = luks.pcr7_bindings();
+                let detail = if bindings.is_empty() {
+                    " (PCR policy unreadable)".to_string()
+                } else {
+                    format!(" (PCR 7 binding: {})", bindings.join(", "))
+                };
                 checks.push((
-                    format!("TPM unlock of {dev} needs enrolling again after the first boot"),
+                    format!(
+                        "TPM unlock of {}{detail} may need enrolling again after the first boot",
+                        luks.device
+                    ),
                     Readiness::Tight,
                 ));
             }
