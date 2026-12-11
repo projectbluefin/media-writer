@@ -372,9 +372,10 @@ docs updated), update `canary-baseline.tsv` in the same PR that absorbs it.
   The cells explain their disk sizes in bootc-migrate-e2e-tests.yml.
 - **Mount errors on new-gen hosts:** Phases 4/5 use podman fallbacks until
   PR #76 lands. Do not treat those expected mount errors as the failure signal.
-- **The LVM-on-LUKS cell has the least free space.** Its 65G disk contains a
-  BIOS-boot partition, an ESP, separate `/boot`, and a fixed 20G `/var` LV
-  before root. Check for ENOSPC first. Then investigate other regressions.
+- **The LVM-on-LUKS cell has the least free space.** The 65G disk has BIOS
+  boot, an ESP, and separate `/boot`. The scenario reserves 20G for its
+  `/var` LV. Root gets the remaining space. Check for ENOSPC first, then
+  investigate other regressions.
 
 ### Incident: `required-checks` did not gate on `e2e-gate`
 
