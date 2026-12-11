@@ -94,6 +94,31 @@ fn du_allocated_bytes(path: &str) -> Option<u64> {
         .ok()
 }
 
+/// Return bytes in a btrfs directory that are not shared with another path.
+fn btrfs_exclusive_bytes(path: &str) -> Option<u64> {
+    let output = Command::new("btrfs")
+        .args(["filesystem", "du", "-s", "--raw", path])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_btrfs_exclusive_bytes(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn parse_btrfs_exclusive_bytes(output: &str) -> Option<u64> {
+    let mut lines = output.lines();
+    lines.find(|line| {
+        let mut fields = line.split_whitespace();
+        fields.next() == Some("Total") && fields.next() == Some("Exclusive")
+    })?;
+    lines.find_map(|line| {
+        let mut fields = line.split_whitespace();
+        fields.next()?.parse::<u64>().ok()?;
+        fields.next()?.parse().ok()
+    })
+}
+
 fn reusable_composefs_store_bytes_for(
     uses_loopback: bool,
     loopback_image_bytes: Option<u64>,
@@ -106,8 +131,12 @@ fn reusable_composefs_store_bytes_for(
     }
 }
 
+fn uses_btrfs_exclusive_measurement(fs_type: Option<&str>, reflink_available: bool) -> bool {
+    fs_type == Some("btrfs") && reflink_available
+}
+
 /// Bytes in the ComposeFS store that a retry can reuse or reclaim.
-fn reusable_composefs_store_bytes(fs_type: Option<&str>) -> u64 {
+fn reusable_composefs_store_bytes(fs_type: Option<&str>, reflink_available: bool) -> u64 {
     let uses_loopback = needs_loopback(fs_type);
     // Phase 0 runs before the XFS loopback is mounted. After a reboot, the
     // store directory is therefore empty while its allocated data remains in
@@ -119,7 +148,14 @@ fn reusable_composefs_store_bytes(fs_type: Option<&str>) -> u64 {
     // A measured XFS image already accounts for its mounted store. Avoid
     // walking every object in that mount just to discard the second result.
     let store_bytes = if loopback_image_bytes.is_none() {
-        du_allocated_bytes(COMPOSEFS_STORE_PATH)
+        if uses_btrfs_exclusive_measurement(fs_type, reflink_available) {
+            // Phase 1 may reflink source OSTree objects into the store. Those
+            // extents remain allocated by the source repo, so only count
+            // extents exclusive to the store as reusable target data.
+            btrfs_exclusive_bytes(COMPOSEFS_STORE_PATH)
+        } else {
+            du_allocated_bytes(COMPOSEFS_STORE_PATH)
+        }
     } else {
         None
     };
@@ -145,8 +181,12 @@ pub fn usable_free_bytes(
 
 /// Bytes of target data an earlier run left: the ComposeFS store and target
 /// image in podman storage. Best effort: an unmeasured part counts as nothing.
-fn reusable_target_bytes(target_image: &str, fs_type: Option<&str>) -> u64 {
-    let store = reusable_composefs_store_bytes(fs_type);
+fn reusable_target_bytes(
+    target_image: &str,
+    fs_type: Option<&str>,
+    reflink_available: bool,
+) -> u64 {
+    let store = reusable_composefs_store_bytes(fs_type, reflink_available);
     let podman_image = target_image
         .strip_prefix("docker://")
         .unwrap_or(target_image);
@@ -191,7 +231,7 @@ pub fn check_free_space(
     let free = crate::preflight::get_free_space(COMPOSEFS_STORE_PATH)
         .or_else(|_| crate::preflight::get_free_space("/sysroot"))?;
     let needed = required_free_bytes(ostree_size, target_size, reflink_available);
-    let reusable = reusable_target_bytes(target_image, fs_type);
+    let reusable = reusable_target_bytes(target_image, fs_type, reflink_available);
     let free_after_credit = usable_free_bytes(free, reusable, target_size);
     let credited = free_after_credit.saturating_sub(free);
 
@@ -327,6 +367,56 @@ pub(crate) fn prepare_composefs_storage(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn btrfs_store_measurement_uses_exclusive_bytes_when_reflinked() {
+        let cases = [
+            ("btrfs with reflinks", Some("btrfs"), true, true),
+            ("btrfs without reflinks", Some("btrfs"), false, false),
+            ("xfs loopback", Some("xfs"), true, false),
+            ("ext4", Some("ext4"), false, false),
+            ("unknown filesystem", None, true, false),
+        ];
+
+        for (name, fs_type, reflink_available, expected) in cases {
+            assert_eq!(
+                uses_btrfs_exclusive_measurement(fs_type, reflink_available),
+                expected,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn btrfs_exclusive_parser_returns_only_exclusive_bytes() {
+        let cases = [
+            (
+                "shared Phase 1 extents",
+                "Total  Exclusive  Set-shared  Filename\n7340032  0  7340032  /sysroot/composefs\n",
+                Some(0),
+            ),
+            (
+                "exclusive target extents",
+                "Total  Exclusive  Set-shared  Filename\n7340032  1024  7340000  /sysroot/composefs\n",
+                Some(1024),
+            ),
+            ("missing output", "", None),
+            (
+                "malformed total",
+                "Total  Exclusive  Set-shared  Filename\n",
+                None,
+            ),
+            (
+                "malformed row",
+                "Total  Exclusive  Set-shared  Filename\nwarning 1 ignored\n",
+                None,
+            ),
+        ];
+
+        for (name, output, expected) in cases {
+            assert_eq!(parse_btrfs_exclusive_bytes(output), expected, "{name}");
+        }
+    }
 
     #[test]
     fn reusable_store_measurement_uses_xfs_image_without_double_counting() {
