@@ -48,6 +48,13 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   shows them too, and the preflight snapshot JSON records them under
   `local_package_changes`.
 
+### Fixed (a second run, #423)
+- On a system that already runs the target image, the image swap says that
+  there is nothing to do and how to get a newer build (`bootc upgrade`),
+  and exits with success. Before, a second run after the migration ended
+  with "no staged deployment found after bootc switch". Port of
+  tuna-os/media-writer#176.
+
 ### Fixed (retry after an interrupted migration)
 - The free-space check counts target data left by an interrupted run. A retry
   can reuse the target image and native ComposeFS store; on XFS it also counts
