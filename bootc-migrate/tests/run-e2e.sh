@@ -4172,55 +4172,6 @@ if [ $ATTEMPT -gt $MAX_ATTEMPTS ]; then
 fi
 assert_boot_id_changed "$PRE_MIGRATION_BOOT_ID" "migration reboot"
 
-if [ "$E2E_TPM_UNLOCK" = "1" ]; then
-    TPM_PROMPTS_AFTER_MIGRATION=$(count_luks_prompts qemu.log)
-    if [ "$TPM_PROMPTS_AFTER_MIGRATION" -le "$TPM_PROMPTS_BEFORE_MIGRATION" ]; then
-        echo "FAIL: the first systemd-boot migration boot did not ask for the disk passphrase"
-        exit 1
-    fi
-
-    TPM_PLAN_DEVICE=$(ssh $SSH_OPTS root@localhost bash <<'TPMPLAN'
-set -euo pipefail
-snap=$(find /var/log/bootc-migrate -maxdepth 1 -type f -name 'preflight-*.json' \
-    -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
-test -n "$snap" || { echo "FAIL: preflight snapshot is missing" >&2; exit 1; }
-jq -e '.tpm2_unlocked_luks | length == 1' "$snap" >/dev/null
-device=$(jq -r '.tpm2_unlocked_luks[0]' "$snap")
-test -b "$device" || { echo "FAIL: preflight disk $device is not present" >&2; exit 1; }
-printf '%s' "$device"
-TPMPLAN
-)
-    echo "OK: readiness snapshot named TPM-unlocked disk $TPM_PLAN_DEVICE"
-    reenroll_command="systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 $TPM_PLAN_DEVICE"
-    if ! grep -Fq -- "$reenroll_command" /tmp/e2e-migrate.log; then
-        echo "FAIL: readiness output did not give the TPM re-enrollment command"
-        exit 1
-    fi
-
-    ssh $SSH_OPTS root@localhost bash -s -- "$TPM_PLAN_DEVICE" "$LUKS_PASSPHRASE" <<'TPMREENROLL'
-set -euo pipefail
-device=$1
-passphrase=$2
-keyfile=$(mktemp /run/e2e-luks-key.XXXXXXXX)
-trap 'rm -f "$keyfile"' EXIT
-chmod 600 "$keyfile"
-printf '%s' "$passphrase" > "$keyfile"
-systemd-cryptenroll --wipe-slot=tpm2 --unlock-key-file="$keyfile" \
-    --tpm2-device=auto --tpm2-pcrs=7 "$device"
-cryptsetup luksDump --dump-json-metadata "$device" \
-    | jq -e 'any(.tokens[]?; .type == "systemd-tpm2")' >/dev/null
-echo "OK: TPM2 key slot enrolled on the migrated system"
-TPMREENROLL
-
-    reboot_vm_and_wait "TPM2 re-enrollment on the migrated system"
-    TPM_PROMPTS_AFTER_REENROLL=$(count_luks_prompts qemu.log)
-    if [ "$TPM_PROMPTS_AFTER_REENROLL" -ne "$TPM_PROMPTS_AFTER_MIGRATION" ]; then
-        echo "FAIL: the migrated system asked for the passphrase after TPM re-enrollment"
-        exit 1
-    fi
-    echo "OK: the migrated system unlocked with the TPM after re-enrollment"
-fi
-
 # 10. Run post-migration validation checks
 step "=== Running post-migration validation checks ==="
 ssh $SSH_OPTS root@localhost "bootc status"
@@ -4270,6 +4221,57 @@ journalctl -b -u bootc-migrate-repair-firstboot.service --no-pager | grep -q "Fi
 test -x /var/lib/bootc-migrate/bin/bootc-migrate || { echo "FAIL: no rollback copy at /var/lib/bootc-migrate/bin/bootc-migrate"; exit 1; }
 echo "OK: canary owner and mtime are as recorded after the first-boot repair."
 REPAIR_ASSERT
+
+if [ "$E2E_TPM_UNLOCK" = "1" ]; then
+    # Keep the first migrated boot available to the first-boot repair checks
+    # above; the re-enrollment reboot would otherwise hide that boot's journal.
+    TPM_PROMPTS_AFTER_MIGRATION=$(count_luks_prompts qemu.log)
+    if [ "$TPM_PROMPTS_AFTER_MIGRATION" -le "$TPM_PROMPTS_BEFORE_MIGRATION" ]; then
+        echo "FAIL: the first systemd-boot migration boot did not ask for the disk passphrase"
+        exit 1
+    fi
+
+    TPM_PLAN_DEVICE=$(ssh $SSH_OPTS root@localhost bash <<'TPMPLAN'
+set -euo pipefail
+snap=$(find /var/log/bootc-migrate -maxdepth 1 -type f -name 'preflight-*.json' \
+    -printf '%T@ %p\n' | sort -rn | head -n1 | cut -d' ' -f2-)
+test -n "$snap" || { echo "FAIL: preflight snapshot is missing" >&2; exit 1; }
+jq -e '.tpm2_unlocked_luks | length == 1' "$snap" >/dev/null
+device=$(jq -r '.tpm2_unlocked_luks[0]' "$snap")
+test -b "$device" || { echo "FAIL: preflight disk $device is not present" >&2; exit 1; }
+printf '%s' "$device"
+TPMPLAN
+)
+    echo "OK: readiness snapshot named TPM-unlocked disk $TPM_PLAN_DEVICE"
+    reenroll_command="systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs=7 $TPM_PLAN_DEVICE"
+    if ! grep -Fq -- "$reenroll_command" /tmp/e2e-migrate.log; then
+        echo "FAIL: readiness output did not give the TPM re-enrollment command"
+        exit 1
+    fi
+
+    ssh $SSH_OPTS root@localhost bash -s -- "$TPM_PLAN_DEVICE" "$LUKS_PASSPHRASE" <<'TPMREENROLL'
+set -euo pipefail
+device=$1
+passphrase=$2
+keyfile=$(mktemp /run/e2e-luks-key.XXXXXXXX)
+trap 'rm -f "$keyfile"' EXIT
+chmod 600 "$keyfile"
+printf '%s' "$passphrase" > "$keyfile"
+systemd-cryptenroll --wipe-slot=tpm2 --unlock-key-file="$keyfile" \
+    --tpm2-device=auto --tpm2-pcrs=7 "$device"
+cryptsetup luksDump --dump-json-metadata "$device" \
+    | jq -e 'any(.tokens[]?; .type == "systemd-tpm2")' >/dev/null
+echo "OK: TPM2 key slot enrolled on the migrated system"
+TPMREENROLL
+
+    reboot_vm_and_wait "TPM2 re-enrollment on the migrated system"
+    TPM_PROMPTS_AFTER_REENROLL=$(count_luks_prompts qemu.log)
+    if [ "$TPM_PROMPTS_AFTER_REENROLL" -ne "$TPM_PROMPTS_AFTER_MIGRATION" ]; then
+        echo "FAIL: the migrated system asked for the passphrase after TPM re-enrollment"
+        exit 1
+    fi
+    echo "OK: the migrated system unlocked with the TPM after re-enrollment"
+fi
 
 # #256: the whole point — the migrated system is the target's family.
 if [ "$E2E_CROSS_FAMILY" = "1" ]; then
