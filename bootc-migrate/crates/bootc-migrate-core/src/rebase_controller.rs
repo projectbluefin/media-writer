@@ -341,8 +341,37 @@ impl CoreMigrationConfig<'_> {
 
 /// Why the switch routes stop when bootc staged another image than the
 /// signed one (#399).
-const UNSIGNED_STAGED: &str =
-    "the staged deployment is not the signed image: remove it before you reboot";
+const UNSIGNED_STAGED: &str = "the staged deployment is not the signed image and it was not \
+     removed: remove the staged deployment before you reboot";
+
+/// The same stop, after [`discard_unverified_staged`] removed the image.
+const UNSIGNED_STAGED_REMOVED: &str = "the staged deployment was not the signed image: it was removed, and the current \
+     deployment boots next";
+
+/// Remove the staged deployment that a switch route left after a failed
+/// digest check, so a normal reboot cannot finalize it (#421).
+///
+/// Only an ostree-backed staging leaves [`STAGED_DEPLOYMENT_MARKER`]; there the
+/// staged deployment is index 0. A host without the marker (composefs) is
+/// not changed, and the caller tells the user to remove it.
+fn discard_unverified_staged() -> Result<()> {
+    let marker = std::path::Path::new(STAGED_DEPLOYMENT_MARKER);
+    if !marker.exists() {
+        bail!("no ostree staged deployment marker at {STAGED_DEPLOYMENT_MARKER}");
+    }
+    println!("Removing the staged deployment that is not the signed image...");
+    let status = std::process::Command::new("ostree")
+        .args(["admin", "undeploy", "0"])
+        .status()
+        .map_err(|e| anyhow::anyhow!("failed to execute ostree admin undeploy 0: {e}"))?;
+    if !status.success() {
+        bail!("ostree admin undeploy 0 failed (exit {status})");
+    }
+    if marker.exists() {
+        bail!("{STAGED_DEPLOYMENT_MARKER} is still present after ostree admin undeploy 0");
+    }
+    Ok(())
+}
 
 /// Stage `target_image` with `bootc switch` and verify via `bootc status
 /// --json` that the staged deployment is exactly the requested image. Shared
@@ -383,9 +412,14 @@ pub fn stage_via_bootc_switch(target_image: &str) -> Result<()> {
         Some(img) if staged_image_matches(target_image, img) => {
             if let Some(verified) = &verified {
                 let staged = staged_digest_from_status(&json);
-                verified
-                    .check_installed("the staged deployment", staged)
-                    .context(UNSIGNED_STAGED)?;
+                if let Err(e) = verified.check_installed("the staged deployment", staged) {
+                    // An unfinalized ostree deployment boots at the next
+                    // normal reboot: remove it before we stop (#421).
+                    return Err(match discard_unverified_staged() {
+                        Ok(()) => e.context(UNSIGNED_STAGED_REMOVED),
+                        Err(d) => e.context(format!("{UNSIGNED_STAGED} ({d:#})")),
+                    });
+                }
             }
             println!("Staged deployment verified: {img}");
         }

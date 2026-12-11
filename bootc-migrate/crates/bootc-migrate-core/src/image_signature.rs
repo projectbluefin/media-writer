@@ -18,8 +18,7 @@
 //!    the image that was checked, and stop the migration if it is not.
 //!
 //! This check covers the first installed image only. Later `bootc upgrade`
-//! runs on the migrated system use the target image's own container policy;
-//! this module does not change that.
+//! runs on the migrated system are not checked by this tool.
 //!
 //! Images with no signer policy (another registry, another organization, a
 //! local image) keep the old behaviour, with a warning. A Project Bluefin
@@ -235,7 +234,9 @@ fn normalize_host(host: &str) -> String {
         Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => name,
         _ => lower.as_str(),
     };
-    name.trim_matches(['[', ']']).trim_end_matches('.').to_string()
+    name.trim_matches(['[', ']'])
+        .trim_end_matches('.')
+        .to_string()
 }
 
 /// The repository part of a docker reference, without the registry host.
@@ -1111,8 +1112,12 @@ mod tests {
         let dakota_workflows = "https://github.com/projectbluefin/dakota/.github/workflows";
         let actions = "https://github.com/projectbluefin/actions/.github/workflows";
         let dakota = DAKOTA_SIGNER.identity;
-        assert!(dakota.matches(&format!("{dakota_workflows}/publish.yml@refs/heads/testing")));
-        assert!(!dakota.matches(&format!("{dakota_workflows}/publish.yml@refs/heads/testing2")));
+        assert!(dakota.matches(&format!(
+            "{dakota_workflows}/publish.yml@refs/heads/testing"
+        )));
+        assert!(!dakota.matches(&format!(
+            "{dakota_workflows}/publish.yml@refs/heads/testing2"
+        )));
         let utah = UTAH_SIGNER.identity;
         let commit = "0123456789abcdef0123456789abcdef01234567";
         assert!(utah.matches(&format!("{actions}/reusable-build.yml@{commit}")));
