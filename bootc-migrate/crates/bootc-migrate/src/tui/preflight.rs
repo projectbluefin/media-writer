@@ -210,27 +210,7 @@ impl PreflightTuiState {
             checks.push((format!("Not carried over: {line}"), Readiness::Tight));
         }
 
-        if bootc_migrate_core::preflight::readiness::tpm2_slots_need_reenrolling(report) {
-            for luks in report
-                .tpm2_unlocked_luks
-                .iter()
-                .filter(|luks| luks.may_need_reenrolling())
-            {
-                let bindings = luks.pcr7_bindings();
-                let detail = if bindings.is_empty() {
-                    " (PCR policy unreadable)".to_string()
-                } else {
-                    format!(" (PCR 7 binding: {})", bindings.join(", "))
-                };
-                checks.push((
-                    format!(
-                        "TPM unlock of {}{detail} may need enrolling again after the first boot",
-                        luks.device
-                    ),
-                    Readiness::Tight,
-                ));
-            }
-        }
+        checks.extend(tpm2_reenrollment_checks(report));
 
         // Overall
         let overall = if checks.iter().any(|(_, r)| *r == Readiness::Fail) {
@@ -260,6 +240,35 @@ impl PreflightTuiState {
             overall,
         }
     }
+}
+
+fn tpm2_reenrollment_checks(
+    report: &bootc_migrate_core::preflight::PreflightReport,
+) -> Vec<(String, Readiness)> {
+    if !bootc_migrate_core::preflight::readiness::tpm2_slots_need_reenrolling(report) {
+        return Vec::new();
+    }
+
+    report
+        .tpm2_unlocked_luks
+        .iter()
+        .filter(|luks| luks.may_need_reenrolling())
+        .map(|luks| {
+            let bindings = luks.pcr7_bindings();
+            let detail = if bindings.is_empty() {
+                " (PCR policy unreadable)".to_string()
+            } else {
+                format!(" (PCR 7 binding: {})", bindings.join(", "))
+            };
+            (
+                format!(
+                    "TPM unlock of {}{detail} may need enrolling again after the first boot",
+                    luks.device
+                ),
+                Readiness::Tight,
+            )
+        })
+        .collect()
 }
 
 // ── Preflight ─────────────────────────────────────────────────────────────────

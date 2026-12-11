@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn reads_pcr_sets_and_flags_only_pcr7_bindings() {
-        let cases: [(&str, Vec<Option<Vec<u64>>>, bool); 6] = [
+        let cases = [
             (
                 r#"{"tokens":{"0":{"type":"systemd-tpm2","tpm2-pcrs":[0,7]}}}"#,
                 vec![Some(vec![0, 7])],
