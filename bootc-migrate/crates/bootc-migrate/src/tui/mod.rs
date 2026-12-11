@@ -2481,6 +2481,7 @@ mod tests {
             grub_tools_available: true,
             sysroot_was_ro: false,
             local_package_changes: Default::default(),
+            tpm2_unlocked_luks: Vec::new(),
         });
         assert_eq!(app.image_list_state.selected(), Some(0));
         assert_eq!(
@@ -2589,6 +2590,7 @@ mod tests {
                 grub_tools_available: true,
                 sysroot_was_ro: false,
                 local_package_changes: Default::default(),
+                tpm2_unlocked_luks: Vec::new(),
             },
         ));
         let text = draw_to_text(&mut app);
@@ -2732,6 +2734,7 @@ mod tests {
                 grub_tools_available: true,
                 sysroot_was_ro: false,
                 local_package_changes: Default::default(),
+                tpm2_unlocked_luks: Vec::new(),
             },
         ));
         let text = draw_to_text(&mut app);
@@ -2804,6 +2807,7 @@ mod tests {
                     grub_tools_available: true,
                     sysroot_was_ro: false,
                     local_package_changes: Default::default(),
+                    tpm2_unlocked_luks: Vec::new(),
                 },
             ));
             let backend = TestBackend::new(100, 40);
