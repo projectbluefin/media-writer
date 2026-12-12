@@ -2,10 +2,11 @@
 
 The Windows and Linux apps move a computer to **Bluefin Dakota**
 (`ghcr.io/projectbluefin/dakota*`). macOS is not supported in this fork, and
-non-Dakota images (`ublue-os/*`, TunaOS) and Anaconda are not supported. This
-page sets one process and one feature list for the supported apps. Each app
-keeps its own engine. The person sees the same steps, the same choices and the
-same words on every supported platform.
+non-Dakota install targets (`ublue-os/*`, TunaOS) and Anaconda are not
+supported. The apps can migrate existing `ghcr.io/ublue-os/bluefin*` systems to
+Bluefin Dakota. This page sets one process and one feature list for the
+supported apps. Each app keeps its own engine. The person sees the same steps,
+the same choices and the same words on every supported platform.
 
 Status words follow `AGENTS.md`: **proven** has a run id, **unproven** has
 code without a passed run, and **absent** has no code.
