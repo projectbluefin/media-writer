@@ -980,21 +980,6 @@ qga_sync_oem() {
 # Windows installation.  Reset just the handoff-owned guest state so failures
 # cannot leak root.disk/root.vhdx, failure markers, or a still-running setup
 # process into the next attempt.  Do not remove C: or the Windows disk.
-# A fault-injected deploy failure is the expected outcome: run the recovery
-# checks and finish the run on their verdict.
-finish_expected_deploy_fault() {
-    info "Observed expected deploy failure and return to Windows ($FAULT_INJECT)"
-    recovery_check || true   # failures are in the ledger
-    if [ -s "$WOOTC_FAILURE_LEDGER" ]; then
-        _wootc_n=$(wc -l < "$WOOTC_FAILURE_LEDGER" | tr -d '[:space:]')
-        fail "$_wootc_n failure(s) recorded in recovery run"
-        exit 1
-    fi
-    wootc_result_finish "$WOOTC_RESULT_LEDGER" "$RUN_ID" "$WOOTC_FAILURE_LEDGER" "" "$IMAGE_REF" || exit 1
-    pass "All recovery checks PASSED for fault-injection ($FAULT_INJECT)"
-    exit 0
-}
-
 reset_oem_attempt() {
     step "Resetting prior OEM handoff state..."
     # This is the first CIM-heavy call after Windows boots. It may outlast
@@ -1127,6 +1112,21 @@ foreach ($g in $guids) {
     rm -f "$STORAGE_DIR/qemu.pty"
     printf '%s run_id=%s reset prior OEM handoff state\n' "$(date -u +%FT%TZ)" "$RUN_ID" > "$STORAGE_DIR/e2e-timeline.log"
     pass "Prior OEM handoff state cleared"
+}
+
+# A fault-injected deploy failure is the expected outcome: run the recovery
+# checks and finish the run on their verdict.
+finish_expected_deploy_fault() {
+    info "Observed expected deploy failure and return to Windows ($FAULT_INJECT)"
+    recovery_check || true   # failures are in the ledger
+    if [ -s "$WOOTC_FAILURE_LEDGER" ]; then
+        _wootc_n=$(wc -l < "$WOOTC_FAILURE_LEDGER" | tr -d '[:space:]')
+        fail "$_wootc_n failure(s) recorded in recovery run"
+        exit 1
+    fi
+    wootc_result_finish "$WOOTC_RESULT_LEDGER" "$RUN_ID" "$WOOTC_FAILURE_LEDGER" "" "$IMAGE_REF" || exit 1
+    pass "All recovery checks PASSED for fault-injection ($FAULT_INJECT)"
+    exit 0
 }
 
 # Preserve a retry point after Windows has staged the deployer and BootNext,
