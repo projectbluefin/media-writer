@@ -71,11 +71,18 @@ def test_every_recipe_is_shell_syntax_clean():
 
 
 def test_steps_that_hold_secrets_stay_in_the_workflow():
-    """Steps that hold secrets are deliberately not recipes."""
+    """Steps that hold secrets are deliberately not recipes.
+
+    Every job is checked, not one: the secrets used to sit in `full-matrix`
+    and now sit in `deploy`, and a check limited to one job quietly stops
+    guarding anything when they move.
+    """
     wf = yaml.safe_load((ROOT.parent / '.github/workflows/iso-builder-ci.yml').read_text())
-    for step in wf['jobs']['full-matrix']['steps']:
-        if 'secrets.' in yaml.safe_dump(step.get('env', {})):
-            assert 'just ' not in step['run'], step['name']
+    for job in wf['jobs'].values():
+        for step in job.get('steps', []):
+            held = yaml.safe_dump({key: step.get(key, {}) for key in ('env', 'with')})
+            if 'secrets.' in held and 'run' in step:
+                assert 'just ' not in step['run'], step.get('name')
 
 
 def browser_setup(tmp_path, *, cached=True, context=None, launch_failure=False):
