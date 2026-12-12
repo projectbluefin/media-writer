@@ -286,7 +286,7 @@ if ! efibootmgr -v 2>/dev/null | grep -i "^Boot$first" | tr 'A-Z' 'a-z' | grep -
     echo "the new system's boot entry is not first; not queuing the key again"
     exit 0
 fi
-if [ -n "$(mokutil --list-new 2>/dev/null)" ]; then
+if mokutil --list-new 2>/dev/null | grep -q '^\[key [0-9]'; then
     echo "the key is queued already"
     exit 0
 fi
@@ -442,9 +442,88 @@ mod tests {
         assert!(at("--test-key") < at("--import"));
         assert!(at("BootOrder") < at("--import"));
         assert!(at("--list-new") < at("--import"));
+        assert!(script.contains("grep -q '^\\[key [0-9]'"), "{script}");
+        assert!(!script.contains("[ -n \"$(mokutil --list-new"), "{script}");
         assert!(script.contains("\\efi\\dakota\\shimx64.efi"), "{script}");
         assert!(script.contains("/var/lib/bootc-migrate/secure-boot/dakota-secure-boot.der"));
         assert!(script.contains("-ge 3"));
+    }
+
+    #[test]
+    fn the_requeue_script_leaves_a_pending_mok_key_alone() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let bin = tmp.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let marker = tmp.path().join("requeue");
+        let cert = tmp.path().join("dakota-secure-boot.der");
+        std::fs::write(&marker, "0\n").unwrap();
+        std::fs::write(&cert, b"DER").unwrap();
+
+        let write_executable = |name: &str, body: &str| {
+            let path = bin.join(name);
+            std::fs::write(&path, body).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        write_executable(
+            "efibootmgr",
+            r#"#!/bin/sh
+if [ "$1" = "-v" ]; then
+    printf '%s\n' 'Boot0001* Dakota HD(1,GPT,dead-beef,0x800,0x1000)/File(\EFI\dakota\shimx64.efi)'
+else
+    printf '%s\n' 'BootOrder: 0001'
+fi
+"#,
+        );
+        write_executable(
+            "mokutil",
+            r#"#!/bin/sh
+case "$1" in
+    --list-new)
+        printf '%s\n' '[key 1]' '  SHA256 Fingerprint: 00:11:22:33'
+        ;;
+    --test-key)
+        printf '%s\n' 'key is not enrolled' >&2
+        exit 1
+        ;;
+    --import)
+        printf '%s\n' 'mokutil --import should not run for a pending key' >&2
+        exit 99
+        ;;
+esac
+"#,
+        );
+
+        let script = requeue_script(DAKOTA)
+            .replace(REQUEUE_MARKER, marker.to_str().unwrap())
+            .replace(
+                &format!("{STATE_DIR}/{}", DAKOTA.cert),
+                cert.to_str().unwrap(),
+            );
+        let script_path = tmp.path().join("requeue.sh");
+        std::fs::write(&script_path, script).unwrap();
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let output = Command::new("bash")
+            .arg(&script_path)
+            .env("PATH", path)
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            std::fs::read_to_string(marker).unwrap(),
+            "0\n",
+            "a pending key must not consume a requeue attempt"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("the key is queued already"),
+            "{output:?}"
+        );
     }
 
     #[test]
