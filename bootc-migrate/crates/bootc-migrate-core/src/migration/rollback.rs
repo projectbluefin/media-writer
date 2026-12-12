@@ -234,22 +234,8 @@ fn print_mok_rollback_notes() {
     }
 }
 
-/// Execute rollback: re-orders UEFI BootOrder to prioritize OSTree deployment.
-pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
-    if !dry_run {
-        verify_rollback_prerequisites()?;
-        // Going back on purpose: stop queuing the target's Secure Boot key.
-        super::shim_chain::disarm_requeue();
-    }
-
-    if dry_run {
-        println!("*** DRY RUN MODE — no changes will be made ***");
-    }
-
-    println!("Checking UEFI NVRAM boot entries...");
-
-    wipe_open_tpm_slots(Path::new("/sysroot/state/deploy"), dry_run);
-
+/// Point UEFI BootOrder at the OSTree entry, re-registering it if missing.
+fn reorder_uefi_boot(dry_run: bool) -> Result<()> {
     let output = Command::new("efibootmgr")
         .arg("-v")
         .output()
@@ -308,6 +294,36 @@ pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
         }
         println!("Successfully set UEFI BootOrder to: {new_order}");
     }
+    Ok(())
+}
+
+/// Run `wipe` only when the boot-order step succeeded; pass the result on.
+fn finish_rollback_boot(boot: Result<()>, wipe: impl FnOnce()) -> Result<()> {
+    if boot.is_ok() {
+        wipe();
+    }
+    boot
+}
+
+/// Execute rollback: re-orders UEFI BootOrder to prioritize OSTree deployment.
+pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
+    if !dry_run {
+        verify_rollback_prerequisites()?;
+        // Going back on purpose: stop queuing the target's Secure Boot key.
+        super::shim_chain::disarm_requeue();
+    }
+
+    if dry_run {
+        println!("*** DRY RUN MODE — no changes will be made ***");
+    }
+
+    println!("Checking UEFI NVRAM boot entries...");
+
+    // Wipe the temporary TPM slot only once the boot order is set: if the
+    // firmware step fails the user is still on the target and may need it.
+    finish_rollback_boot(reorder_uefi_boot(dry_run), || {
+        wipe_open_tpm_slots(Path::new("/sysroot/state/deploy"), dry_run)
+    })?;
 
     print_mok_rollback_notes();
 
@@ -585,6 +601,16 @@ BootOrder: 0001,0000,0002\n\
         );
         assert_eq!(build_new_boot_order("0000,0001", "0000"), "0000,0001");
         assert_eq!(build_new_boot_order("", "0000"), "0000");
+    }
+
+    #[test]
+    fn failed_boot_order_leaves_tpm_slot_alone() {
+        let mut wiped = false;
+        let r = finish_rollback_boot(Err(anyhow::anyhow!("efibootmgr failed")), || wiped = true);
+        assert!(r.is_err());
+        assert!(!wiped, "slot must stay when the boot order change fails");
+        finish_rollback_boot(Ok(()), || wiped = true).unwrap();
+        assert!(wiped);
     }
 
     #[test]
