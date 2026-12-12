@@ -2,10 +2,10 @@
 
 Thank you for your help. This fork installs **Bluefin Dakota**
 (`ghcr.io/projectbluefin/dakota*`) on Windows and Linux only. It does **not**
-install `ghcr.io/ublue-os/*` or other images (existing
-`ghcr.io/ublue-os/bluefin*` systems are allowed as migration sources), does
-**not** support Macs or macOS, and does **not** use Anaconda. The [`README.md`](README.md) lists the
-directories.
+install `ghcr.io/ublue-os/*` or other images, does **not** support Macs or
+macOS, and does **not** use Anaconda. It can migrate existing
+`ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota. The
+[`README.md`](README.md) lists the directories.
 
 ## Before you start
 

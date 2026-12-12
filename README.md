@@ -3,8 +3,8 @@
 This fork installs **Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) on
 Windows and Linux only, through the media writer, migration engine, and
 browser ISO builder. It does **not** install `ghcr.io/ublue-os/*` or other
-images (existing `ghcr.io/ublue-os/bluefin*` systems are allowed as migration
-sources), does **not** support Macs or macOS, and does **not** use Anaconda.
+images, does **not** support Macs or macOS, and does **not** use Anaconda. It
+can migrate existing `ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota.
 
 The apps have two modes:
 
@@ -68,8 +68,8 @@ secrets that sign the apps.
 
 - This fork supports Windows and Linux only for Bluefin Dakota
   (`ghcr.io/projectbluefin/dakota*`). Macs (`macos/`), `ublue-os/*` install
-  targets, and Anaconda are not supported. `ghcr.io/ublue-os/bluefin*` systems
-  are allowed as migration sources.
+  targets, and Anaconda are not supported. The apps can migrate existing
+  `ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota.
 - CI builds and tests the Linux Flatpak, the Windows setups, and the Windows MSI
   on their own runners.
 - `release.yml` ships the Windows setup (`bluefin.exe`), the Windows MSI

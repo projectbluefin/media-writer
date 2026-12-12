@@ -4,10 +4,11 @@
 
 This fork (`projectbluefin/media-writer`) installs **Bluefin Dakota**
 (`ghcr.io/projectbluefin/dakota*`) only. It does **not** support
-`ghcr.io/ublue-os/*`, TunaOS, or other images as install targets (existing
-`ghcr.io/ublue-os/bluefin*` systems are allowed as migration sources), does
-**not** support Macs or macOS, and does **not** use Anaconda. Root [`../AGENTS.md`](../AGENTS.md)
-fork-scope rules override any upstream notes in this file.
+`ghcr.io/ublue-os/*`, TunaOS, or other images as install targets, does **not**
+support Macs or macOS, and does **not** use Anaconda. It can migrate existing
+`ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota. Root
+[`../AGENTS.md`](../AGENTS.md) fork-scope rules override any upstream notes in
+this file.
 
 This project follows the conventions of the wider bootc-dev / composefs-rs
 ecosystem. If you are an LLM or an LLM-assisted tool contributing here, follow
