@@ -24,6 +24,10 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 
 ## [Unreleased]
 
+### Fixed (rollback TPM slot, #513)
+- Rollback removes the temporary TPM2 unlock slot only after the boot order
+  change succeeds, so a failed `efibootmgr` step no longer drops it early.
+
 ### Changed (Secure Boot key screen, #167 C2)
 - With Secure Boot on, the end of the migration and the TUI's last screen
   draw each MokManager screen the user sees on the next start, with what to
@@ -163,8 +167,9 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   first boot, so the cleanup unit never ran, `bootc-migrate rollback`
   removes any temporary TPM slot still on disk: it reads the LUKS metadata
   and wipes only a slot that a `systemd-tpm2` token still names with an
-  empty PCR list. A slot it cannot verify, or cannot wipe, stays and the
-  warning names it with the exact `systemd-cryptenroll --wipe-slot` command.
+  empty PCR list and no signed-policy or pcrlock binding (#514). A slot it
+  cannot verify, or cannot wipe, stays and the warning names it with the
+  exact `systemd-cryptenroll --wipe-slot` command.
 
 ### Fixed (himachal, Utah to Ohio, 2026-12-04)
 - The first-boot repair checks the identity manifest on up to 8 threads

@@ -234,22 +234,8 @@ fn print_mok_rollback_notes() {
     }
 }
 
-/// Execute rollback: re-orders UEFI BootOrder to prioritize OSTree deployment.
-pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
-    if !dry_run {
-        verify_rollback_prerequisites()?;
-        // Going back on purpose: stop queuing the target's Secure Boot key.
-        super::shim_chain::disarm_requeue();
-    }
-
-    if dry_run {
-        println!("*** DRY RUN MODE — no changes will be made ***");
-    }
-
-    println!("Checking UEFI NVRAM boot entries...");
-
-    wipe_open_tpm_slots(Path::new("/sysroot/state/deploy"), dry_run);
-
+/// Point UEFI BootOrder at the OSTree entry, re-registering it if missing.
+fn reorder_uefi_boot(dry_run: bool) -> Result<()> {
     let output = Command::new("efibootmgr")
         .arg("-v")
         .output()
@@ -308,6 +294,36 @@ pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
         }
         println!("Successfully set UEFI BootOrder to: {new_order}");
     }
+    Ok(())
+}
+
+/// Run `wipe` only when the boot-order step succeeded; pass the result on.
+fn finish_rollback_boot(boot: Result<()>, wipe: impl FnOnce()) -> Result<()> {
+    if boot.is_ok() {
+        wipe();
+    }
+    boot
+}
+
+/// Execute rollback: re-orders UEFI BootOrder to prioritize OSTree deployment.
+pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
+    if !dry_run {
+        verify_rollback_prerequisites()?;
+        // Going back on purpose: stop queuing the target's Secure Boot key.
+        super::shim_chain::disarm_requeue();
+    }
+
+    if dry_run {
+        println!("*** DRY RUN MODE — no changes will be made ***");
+    }
+
+    println!("Checking UEFI NVRAM boot entries...");
+
+    // Wipe the temporary TPM slot only once the boot order is set: if the
+    // firmware step fails the user is still on the target and may need it.
+    finish_rollback_boot(reorder_uefi_boot(dry_run), || {
+        wipe_open_tpm_slots(Path::new("/sysroot/state/deploy"), dry_run)
+    })?;
 
     print_mok_rollback_notes();
 
@@ -371,16 +387,18 @@ fn open_tpm_slots(deploy_root: &Path) -> Vec<(String, String, String)> {
 /// releasing the disk key to any boot chain. A slot is wiped only when the
 /// device's LUKS metadata proves it is still the migration's temporary slot:
 /// the slot exists, a `systemd-tpm2` token points at it, and that token has
-/// an empty `tpm2-pcrs` list (maintainer decision, PR #456 review). If any
-/// check fails, or the wipe fails, the slot stays and the warning names it
-/// with the exact command that removes it.
+/// an empty `tpm2-pcrs` list with no signed-PCR-policy or pcrlock fields
+/// (maintainer decision, PR #456 review; #514). If any check fails, or the
+/// wipe fails, the slot stays and the warning names it with the exact
+/// command that removes it.
 fn wipe_open_tpm_slots(deploy_root: &Path, dry_run: bool) {
     for (deploy, uuid, slot) in open_tpm_slots(deploy_root) {
         let dev = format!("/dev/disk/by-uuid/{uuid}");
         if dry_run {
             println!(
-                "[DRY RUN] Would remove the temporary TPM2 unlock key (slot {slot}) \n\
-                 from {dev} if it is still the migration's unbound slot."
+                "[DRY RUN] Would remove the temporary TPM2 unlock key (slot {slot}) from \n\
+                 {dev} if it is still the migration's slot: present, named by a \n\
+                 systemd-tpm2 token, with no PCR binding, signed policy or pcrlock."
             );
             continue;
         }
@@ -399,10 +417,12 @@ fn wipe_open_tpm_slots(deploy_root: &Path, dry_run: bool) {
             }
         }
         println!(
-            "Warning: the migration left a temporary TPM2 unlock key (slot {slot}) on \n\
-             /dev/disk/by-uuid/{uuid} that is not bound to any boot chain (staged under \n\
-             {deploy}). While it exists, the TPM releases the disk key for \n\
-             any boot chain on this computer. To remove it: \n\
+            "Warning: the migration staged a temporary TPM2 unlock key (slot {slot}) for \n\
+             /dev/disk/by-uuid/{uuid} (under {deploy}), but on disk it is not provably \n\
+             that slot: it is gone, no systemd-tpm2 token names it, or it is bound to \n\
+             boot state (PCRs, a signed policy, or pcrlock). It was left in place. If \n\
+             automatic unlock still works, nothing needs doing. To remove a slot you \n\
+             know is not needed: \n\
              systemd-cryptenroll --wipe-slot={slot} /dev/disk/by-uuid/{uuid}"
         );
     }
@@ -581,6 +601,16 @@ BootOrder: 0001,0000,0002\n\
         );
         assert_eq!(build_new_boot_order("0000,0001", "0000"), "0000,0001");
         assert_eq!(build_new_boot_order("", "0000"), "0000");
+    }
+
+    #[test]
+    fn failed_boot_order_leaves_tpm_slot_alone() {
+        let mut wiped = false;
+        let r = finish_rollback_boot(Err(anyhow::anyhow!("efibootmgr failed")), || wiped = true);
+        assert!(r.is_err());
+        assert!(!wiped, "slot must stay when the boot order change fails");
+        finish_rollback_boot(Ok(()), || wiped = true).unwrap();
+        assert!(wiped);
     }
 
     #[test]

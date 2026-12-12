@@ -22,7 +22,7 @@ feedback loop.
 
 | Line | Question | Pass when |
 |---|---|---|
-| Fork scope | Does the PR stay within this fork's scope? | Targets Bluefin Dakota (`ghcr.io/projectbluefin/dakota*`) on Windows or Linux only. No `ublue-os/*` or other images, no macOS support, no Anaconda. |
+| Fork scope | Does the PR stay within this fork's scope? | Targets Bluefin Dakota (`ghcr.io/projectbluefin/dakota*`) on Windows or Linux only. No other install targets: `ghcr.io/ublue-os/bluefin*` images are allowed only as migration sources (for example in `bootc-migrate/.github/e2e-scenarios.yml`), never as the install target. No macOS support, no Anaconda. |
 | Scope | Does the PR do one job? | The title, the body and the diff agree. |
 | Evidence | Does a claim carry proof? | A run id and a picture that the reviewer opened. |
 | Status words | Does the prose use proven, unproven, or not run? | Each status word matches the evidence. |
