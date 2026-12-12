@@ -255,6 +255,21 @@ python3 tests/tui-e2e-driver.py --mode wizard-expect-failure \
   --binary target/debug/bootc-migrate --target-image quay.io/x/y:z
 ```
 
+The driver also has its own unit tests. `tests/test_tui_e2e_driver.py`
+starts the driver with a Python helper process on a pty. The tests
+check that the driver notices when the helper exits. They check that
+navigation waits for the exit. They check that failure messages report
+the exit code. These tests need no VM and no built binary.
+
+Run them with:
+
+```bash
+just test-tui-driver
+```
+
+`just check` includes `test-tui-driver`, so CI runs these tests on every
+push.
+
 ## KVM runner options
 
 The E2E matrix needs `/dev/kvm`. GitHub-hosted Linux runners provide KVM access.
