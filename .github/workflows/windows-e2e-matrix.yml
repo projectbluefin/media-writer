@@ -9,7 +9,7 @@ name: E2E matrix (hosted)
 # (tools/release/matrix-evidence.py, #240) reads them from the run, because
 # the runs API does not return workflow_dispatch inputs. PR runs are a fixed,
 # four-cell Dakota smoke set; manual dispatch keeps its selectable matrix.
-run-name: "E2E matrix (${{ inputs.tier || 'PR smoke' }}, ${{ inputs.gui_install && 'gui' || 'script' }}${{ inputs.grep && format(', grep={0}', inputs.grep) || '' }})"
+run-name: "E2E matrix (${{ inputs.tier || 'smoke' }}, ${{ inputs.gui_install && 'gui' || 'script' }}${{ inputs.grep && format(', grep={0}', inputs.grep) || '' }})"
 
 on:
   pull_request:

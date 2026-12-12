@@ -227,17 +227,27 @@ class WorkflowContract(unittest.TestCase):
         m = re.search(r'^run-name: "(.*)"$', self.wf, re.M)
         self.assertIsNotNone(m, 'e2e-matrix.yml must set run-name')
         expr = m.group(1)
-        self.assertIn("${{ inputs.tier }}", expr)
+        tier_expr = "${{ inputs.tier || 'smoke' }}"
+        self.assertIn(tier_expr, expr)
         self.assertIn("inputs.gui_install && 'gui' || 'script'", expr)
         self.assertIn("format(', grep={0}', inputs.grep)", expr)
         for tier in ('smoke', 'full'):
             for mode in ('script', 'gui'):
                 for grep in ('', 'kde'):
-                    title = (expr.replace('${{ inputs.tier }}', tier)
+                    title = (expr.replace(tier_expr, tier)
                              .replace("${{ inputs.gui_install && 'gui' || 'script' }}", mode)
                              .replace("${{ inputs.grep && format(', grep={0}', inputs.grep) || '' }}",
                                       f', grep={grep}' if grep else ''))
                     self.assertEqual(ev.run_mode({'display_title': title}), (tier, mode, grep))
+
+    def test_pr_smoke_run_name_uses_a_grader_supported_tier(self):
+        m = re.search(r'^run-name: "(.*)"$', self.wf, re.M)
+        self.assertIsNotNone(m, 'e2e-matrix.yml must set run-name')
+        expr = m.group(1)
+        title = (expr.replace("${{ inputs.tier || 'smoke' }}", 'smoke')
+                 .replace("${{ inputs.gui_install && 'gui' || 'script' }}", 'script')
+                 .replace("${{ inputs.grep && format(', grep={0}', inputs.grep) || '' }}", ''))
+        self.assertEqual(ev.run_mode({'display_title': title}), ('smoke', 'script', ''))
 
     def test_plan_step_and_grader_agree_on_the_full_tier(self):
         body = re.search(r"<<'EOF' >> \"\$GITHUB_OUTPUT\"\n(.*?)\n\s*EOF\n", self.wf, re.S).group(1)
