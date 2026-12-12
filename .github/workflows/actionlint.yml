@@ -2,9 +2,8 @@ name: Workflow lint
 
 # Lints every workflow in the monorepo with the root .github/actionlint.yaml.
 on:
-  # No paths filter on pull_request: this is a required check, and a
-  # path-filtered required check never reports on PRs outside .github/.
-  pull_request:
+  # Pull requests reach this workflow through pr.yml.
+  workflow_call:
   push:
     branches: [main]
     paths: [".github/**"]

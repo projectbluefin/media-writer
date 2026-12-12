@@ -3,7 +3,8 @@ name: actions-security
 # One copy for the whole monorepo: the lockfile and the workflows live at the
 # repository root, and zizmor scans every workflow.
 on:
-  pull_request:
+  # Pull requests reach this workflow through pr.yml.
+  workflow_call:
   # Required checks must also run in the merge queue.
   merge_group:
   push:
@@ -14,7 +15,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: actions-security-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

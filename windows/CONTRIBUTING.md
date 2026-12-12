@@ -148,10 +148,12 @@ Other workflows can also fail a pull request:
 - Some control workflows run only when a PR changes the files that they
   check. For example, `windows-native-rpc-capabilities.yml` runs for a change to
   `app/serve.go`, and `windows-offline-image-bundle.yml` runs for a change to
-  `payload/bundle/`. The `on.pull_request.paths` list in each workflow names
-  its inputs. A change to the workflow file also runs it. To see each
-  workflow that a pull request can start, run this from the repository root:
-  `grep -l pull_request .github/workflows/*.yml`.
+  `payload/bundle/`. A change to the workflow file also runs it. These
+  workflows carry no `pull_request` trigger of their own. The `pr.yml` file
+  at the monorepo root is the entry point for pull requests. Its `changes`
+  job reads the changed paths once. Then it calls each control workflow as a
+  reusable workflow. A path filter gates each call. To see which workflows a
+  pull request can start, read the `filters` list in `pr.yml`.
 
 ## Before opening a PR
 

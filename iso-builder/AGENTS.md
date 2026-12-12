@@ -62,10 +62,15 @@ regardless, so that skip cannot weaken a merge gate.
 
 ## Required checks on `main`
 
-The repository ruleset "tier-b: required checks" requires three checks on
-`main`: `qualification-contract` (`python -m pytest -q tests`, the same as
-`just test`), `native-linux` and `wasm`. An organization ruleset also blocks
-deletion and force pushes.
+On a pull request the `iso-builder-ci` job in [`pr.yml`](../.github/workflows/pr.yml)
+runs this workflow, so each job below reports under the `iso-builder-ci /`
+prefix — `iso-builder-ci / qualification-contract` (`python -m pytest -q
+tests`, the same as `just test`), `iso-builder-ci / native-linux` and
+`iso-builder-ci / wasm` are the three checks the project treats as required
+on `main` by convention; the `Merge queue (main)` ruleset is the only active
+ruleset on the branch and enforces no status checks of its own, so a red
+result here does not block a merge mechanically. An organization ruleset
+also blocks deletion and force pushes.
 
 `native-windows`, `native-macos` and `e2e` are not required checks. A red
 result from one of them does not block a merge, so read their results before

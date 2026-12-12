@@ -14,10 +14,10 @@ on:
   push:
     branches: [main]
     paths: ['windows/**', 'catalog/**', '.github/workflows/windows-*.yml']
-  # No paths filter: the workflow must report on every PR so that
-  # `windows-ci-required` can be a required check. The `changes` job scopes the
-  # heavy jobs instead.
-  pull_request:
+  # Pull requests reach this workflow through pr.yml, unconditionally: this
+  # workflow must report on every PR so that `windows-ci-required` can be a
+  # required check. The `changes` job scopes the heavy jobs instead.
+  workflow_call:
   merge_group:
   workflow_dispatch:
   # The full set once a day, whatever changed: the backstop for path scoping.
@@ -28,7 +28,7 @@ permissions:
   contents: read
 concurrency:
   # Keep every main/dispatch verdict, including queued runs (#363).
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: windows-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:

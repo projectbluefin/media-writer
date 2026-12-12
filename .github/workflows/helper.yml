@@ -22,7 +22,8 @@ name: media-writer-helper
 # on success). engine-smoke stays dispatch-only.
 
 on:
-  pull_request:
+  # Pull requests reach this workflow through pr.yml.
+  workflow_call:
   merge_group:
   push:
     branches: [main]
