@@ -2,11 +2,13 @@
 """Exercise guest-exec deadlines without a Windows VM."""
 
 import base64
+import importlib.util
 import json
 import os
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -14,6 +16,24 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "e2e" / "qga.py"
 TRANSPORT = ROOT / "e2e" / "lib" / "qga-transport.sh"
+spec = importlib.util.spec_from_file_location("qga", CLIENT)
+qga = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(qga)
+
+seen = []
+timeouts = []
+
+
+class FakeAgent:
+    def __init__(self, *_args, timeout=60.0, **_kwargs):
+        timeouts.append(timeout)
+
+    def exec(self, _path, _args, exec_timeout=None):
+        seen.append(exec_timeout)
+        return 0, b"", b""
+
+    def close(self):
+        pass
 
 
 def serve(listener):
@@ -78,6 +98,21 @@ def test_deadlines():
     assert completed.returncode == 0 and completed.stdout == b"uninstalled"
 
 
+def test_socket_timeout_follows_exec_budget():
+    qga.GuestAgent = FakeAgent
+    cases = ((["qga.py", "powershell", "x"], None),
+             (["qga.py", "--exec-timeout", "895", "powershell", "x"], 895.0),
+             (["qga.py", "--exec-timeout", "300", "exec", "/bin/sh", "-c", "true"], 300.0))
+    for argv, expected in cases:
+        seen.clear()
+        timeouts.clear()
+        sys.argv = argv
+        code = qga.main()
+        assert code == 0 and seen == [expected], (argv, code, seen)
+        assert timeouts == [max(60.0, expected or 0)], (argv, timeouts)
+
+
 if __name__ == "__main__":
     test_deadlines()
+    test_socket_timeout_follows_exec_budget()
     print("guest execution deadlines: passed")
