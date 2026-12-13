@@ -138,6 +138,7 @@ type fakeRW struct {
 	calls    []string
 	failConv bool
 	busyConv bool
+	convOut  string // when set: wootc-convert-dir fails with this output
 	varUUID  string
 }
 
@@ -153,6 +154,9 @@ func (f *fakeRW) RunInput(input, name string, args ...string) (string, error) {
 	case "wootc-convert-dir":
 		if f.failConv {
 			return "", errors.New("rsync failed")
+		}
+		if f.convOut != "" {
+			return f.convOut, errors.New("wootc-convert-dir: exit status 23")
 		}
 		if f.busyConv {
 			return "PROGRESS 100\n[wootc-convert-dir] BUSY: Music is open in rhythmbox. Close these apps and try again.\n",
@@ -470,6 +474,11 @@ func TestRemoveWindowsRefusesBeforeTheCommitPoint(t *testing.T) {
 		"the root is not the room's": func(fx *rwFixture) {
 			fx.mountinfo("8:4 /sysroot xfs /dev/vda4")
 		},
+		"/var does not fit in the space of Windows": func(fx *rwFixture) {
+			f, _ := os.Create(fx.path("var/home/alice/big.img"))
+			f.Truncate(64 * mib) // C: is 100000 sectors, about 49 MiB
+			f.Close()
+		},
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -725,6 +734,36 @@ func TestStatusSaysWhenTheOneDayWaitEnds(t *testing.T) {
 	fx.writeDisk()
 	if st, _ := fx.r.status(); st.OfferAt != "" {
 		t.Fatalf("offerAt %q on a disk that is refused", st.OfferAt)
+	}
+}
+
+func TestAFailedCopyIsNotAnEmptyFolder(t *testing.T) {
+	const empty = "[wootc-convert-dir] ERROR: /run/wootc/host/Users/alice/Documents exists but is empty (no files to migrate) — nothing to convert\n"
+	for name, c := range map[string]struct {
+		out     string
+		retired bool
+	}{
+		"the tool's own line":            {empty, true},
+		"a file name in a copy error":    {"rsync: [sender] read errors mapping \"/run/wootc/host/Users/alice/Documents/why the inbox is empty.txt\": Input/output error (5)\n", false},
+		"the line inside a copy error":   {"rsync: [sender] send_files failed to open \"/x/" + strings.TrimSpace(empty) + "\": Permission denied (13)\n", false},
+		"a file name that ends the line": {"cp: cannot open '/x/a exists but is empty (no files to migrate) — nothing to convert\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fx := newRWFixture(t)
+			fx.r.Drive = true
+			fx.sys.convOut = c.out
+			err := fx.r.run(true)
+			if err == nil || errors.Is(err, errRebootRequired) {
+				t.Fatalf("the removal went on: %v", err)
+			}
+			retired := contains(fx.sys.calls, "umount /var/home/alice/Documents")
+			if retired != c.retired {
+				t.Fatalf("folder retired: %v, want %v\n%s", retired, c.retired, strings.Join(fx.sys.calls, "\n"))
+			}
+			if s := fx.state(); s.Stage != "confirmed" || len(s.Converted) != 0 {
+				t.Fatalf("state %+v", s)
+			}
+		})
 	}
 }
 

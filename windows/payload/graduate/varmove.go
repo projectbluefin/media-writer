@@ -26,19 +26,25 @@ import (
 //  2. read the stage 4 state there: it must be var-armed for this PARTUUID;
 //  3. prove the target: PARTUUID, Linux type, on the root's disk, and the
 //     filesystem UUID that stage 4 formatted it with; empty apart from
-//     lost+found;
-//  4. copy /var with owners, modes, times, hard links, special files and
-//     extended attributes (SELinux labels), and compare the two trees;
+//     lost+found, or holding the unfinished copy of an earlier try that no
+//     fstab names yet, which is removed;
+//  4. check that /var fits, copy it with owners, modes, times, hard links,
+//     special files and extended attributes (SELinux labels), and compare
+//     the two trees;
 //  5. add /var to the fstab of each deployment, mark the state var-moved in
 //     the copy, and only then empty the old /var.
 //
 // A failure before step 5 leaves the old /var in use: the next boot is the
-// same as this one, and stage 4 arms the move again.
+// same as this one. The reason is written to the stage 4 state, and stage 4
+// arms the move again a limited number of times (verifyVar).
 
 type varMove struct {
 	e      *env // SysBlock, DevDir, ByPartUUID, ByUUID, WorkDir, Tools, Log
 	cmd    map[string]string
 	xattrs xattrCopier
+	// free is the room for new files in a mounted filesystem. Tests replace
+	// it; nil means statfs.
+	free func(dir string) (uint64, error)
 }
 
 type xattrCopier interface {
@@ -82,59 +88,106 @@ func (v *varMove) run() error {
 		if st.Stage != "var-armed" || st.VarPartUUID != partUUID || st.VarFSUUID == "" {
 			return refuse("stage 4 is at %q for %s, not var-armed for %s", st.Stage, st.VarPartUUID, partUUID)
 		}
-		target, err := v.proveTarget(rootDev, partUUID, st)
-		if err != nil {
-			return err
-		}
 		varDir := filepath.Join(v.e.WorkDir, "var")
-		return v.e.withMount(target, st.VarFS, varDir, func() error {
-			if err := emptyApartFromLostFound(varDir); err != nil {
-				// proveTarget showed that this is the filesystem stage 4
-				// made for /var: its partition GUID and type, on the disk
-				// of the root, with the filesystem UUID stage 4 chose. So
-				// what it holds is an earlier copy that stopped (power
-				// lost, disk full, a difference). Without clearing it, every
-				// later try refuses, and stage 4 never finishes. A copy that
-				// finished records var-moved on the target: never clear that.
-				if movedOnTarget(varDir) {
-					return err
-				}
-				v.e.logf("the new /var holds a copy that did not finish; clearing it")
-				if err := clearApartFromLostFound(varDir); err != nil {
-					return fmt.Errorf("clear the copy that did not finish: %w", err)
-				}
-			}
-			v.e.logf("copying /var to %s", target)
-			if err := copyTree(oldVar, varDir, v.xattrs); err != nil {
-				return fmt.Errorf("copy /var: %w", err)
-			}
-			if err := compareTrees(oldVar, varDir); err != nil {
-				return fmt.Errorf("the copy of /var differs: %w", err)
-			}
-			v.e.logf("/var copied and compared")
-			line := fmt.Sprintf("UUID=%s /var %s defaults 0 0\n", st.VarFSUUID, st.VarFS)
-			for _, fstab := range deployments {
-				if err := editFile(fstab, func(s string) string {
-					if strings.Contains(s, "UUID="+st.VarFSUUID+" ") {
-						return s
-					}
-					if s != "" && !strings.HasSuffix(s, "\n") {
-						s += "\n"
-					}
-					return s + line
-				}); err != nil {
-					return fmt.Errorf("add /var to %s: %w", fstab, err)
-				}
-			}
-			st.Stage = "var-moved"
-			out, _ := json.MarshalIndent(&st, "", "  ")
-			if err := plainWrite(filepath.Join(varDir, "lib/wootc/remove-windows.json"), out); err != nil {
+		moved := false
+		err = func() error {
+			target, err := v.proveTarget(rootDev, partUUID, st)
+			if err != nil {
 				return err
 			}
-			v.e.logf("/var is now %s; emptying the old /var", target)
-			return emptyDir(oldVar)
-		})
+			return v.e.withMount(target, st.VarFS, varDir, func() error {
+				if err := v.copyVar(oldVar, varDir, target, deployments, st); err != nil {
+					return err
+				}
+				moved = true
+				v.e.logf("/var is now %s; emptying the old /var", target)
+				return emptyDir(oldVar)
+			})
+		}()
+		if err != nil && !moved {
+			// The old /var stays in use. Tell stage 4 why, so that it can
+			// tell the person and does not restart for ever (verifyVar).
+			st.VarMoveError = err.Error()
+			if out, merr := json.MarshalIndent(&st, "", "  "); merr == nil {
+				_ = plainWrite(statePath, out)
+			}
+		}
+		return err
 	})
+}
+
+// copyVar fills the mounted new /var and makes it the /var of every
+// deployment. It changes nothing in the old /var.
+func (v *varMove) copyVar(oldVar, varDir, target string, deployments []string, st rwState) error {
+	if err := emptyApartFromLostFound(varDir); err != nil {
+		// proveTarget showed that this is the filesystem stage 4 made for
+		// /var: its partition GUID and type, on the disk of the root, with
+		// the filesystem UUID stage 4 chose. So what it holds is an earlier
+		// copy that stopped (power lost, disk full, a difference). Without
+		// clearing it, every later try refuses, and stage 4 never finishes.
+		// A copy that finished records var-moved on the target, and a
+		// target that an fstab names may already hold files written after
+		// the move: never clear those.
+		if movedOnTarget(varDir) || namedInFstab(deployments, st.VarFSUUID) {
+			return err
+		}
+		v.e.logf("the new /var holds a copy that did not finish; clearing it")
+		if err := clearApartFromLostFound(varDir); err != nil {
+			return fmt.Errorf("clear the copy that did not finish: %w", err)
+		}
+	}
+	need, err := treeNeed(oldVar)
+	if err != nil {
+		return fmt.Errorf("measure /var: %w", err)
+	}
+	free := v.free
+	if free == nil {
+		free = statfsFree
+	}
+	room, err := free(varDir)
+	if err != nil {
+		return fmt.Errorf("measure %s: %w", target, err)
+	}
+	if need+need/32 > room {
+		return refuse("the files in /var take %s and the new partition has room for %s", sizeText(need), sizeText(room))
+	}
+	v.e.logf("copying /var to %s", target)
+	if err := copyTree(oldVar, varDir, v.xattrs); err != nil {
+		return fmt.Errorf("copy /var: %w", err)
+	}
+	if err := compareTrees(oldVar, varDir); err != nil {
+		return fmt.Errorf("the copy of /var differs: %w", err)
+	}
+	v.e.logf("/var copied and compared")
+	line := fmt.Sprintf("UUID=%s /var %s defaults 0 0\n", st.VarFSUUID, st.VarFS)
+	for _, fstab := range deployments {
+		if err := editFile(fstab, func(s string) string {
+			if strings.Contains(s, "UUID="+st.VarFSUUID+" ") {
+				return s
+			}
+			if s != "" && !strings.HasSuffix(s, "\n") {
+				s += "\n"
+			}
+			return s + line
+		}); err != nil {
+			return fmt.Errorf("add /var to %s: %w", fstab, err)
+		}
+	}
+	st.Stage = "var-moved"
+	st.VarMoveError = ""
+	out, _ := json.MarshalIndent(&st, "", "  ")
+	return plainWrite(filepath.Join(varDir, "lib/wootc/remove-windows.json"), out)
+}
+
+// namedInFstab reports whether the fstab of any deployment mounts the
+// filesystem with this UUID.
+func namedInFstab(fstabs []string, fsUUID string) bool {
+	for _, fstab := range fstabs {
+		if data, err := os.ReadFile(fstab); err == nil && strings.Contains(string(data), "UUID="+fsUUID+" ") {
+			return true
+		}
+	}
+	return false
 }
 
 // findVar returns the stateroot /var of an ostree root (exactly one
@@ -231,6 +284,71 @@ func clearApartFromLostFound(dir string) error {
 		}
 	}
 	return nil
+}
+
+// treeNeed is the room that a copy of dir takes. copyFileData writes every
+// byte of a file, so a sparse file counts at its full length. A hard link
+// counts once. Each entry counts one more block for its inode, directory
+// entry and attributes. It does not enter another filesystem, as the copy
+// in the initramfs does not: nothing is mounted in /var there.
+func treeNeed(dir string) (uint64, error) {
+	const block = 4096
+	top, err := os.Lstat(dir)
+	if err != nil {
+		return 0, err
+	}
+	topSt, ok := top.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, fmt.Errorf("%s: no stat", dir)
+	}
+	seen := map[uint64]bool{}
+	var need uint64
+	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil // removed while the walk ran
+			}
+			return err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok {
+			return fmt.Errorf("%s: no stat", path)
+		}
+		if st.Dev != topSt.Dev {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		need += block
+		if info.Mode().IsRegular() {
+			if st.Nlink > 1 {
+				if seen[st.Ino] {
+					return nil
+				}
+				seen[st.Ino] = true
+			}
+			size := uint64(info.Size())
+			need += (size + block - 1) / block * block
+		}
+		return nil
+	})
+	return need, err
+}
+
+func statfsFree(dir string) (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return 0, err
+	}
+	return st.Bavail * uint64(st.Bsize), nil
 }
 
 func emptyDir(dir string) error {

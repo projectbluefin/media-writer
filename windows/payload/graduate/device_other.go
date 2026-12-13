@@ -32,3 +32,5 @@ type sysXattrs struct{}
 
 func (sysXattrs) Get(string, string) ([]byte, error) { return nil, os.ErrInvalid }
 func (sysXattrs) Set(string, string, []byte) error   { return os.ErrInvalid }
+
+func treeNeed(string) (uint64, error) { return 0, os.ErrInvalid }
