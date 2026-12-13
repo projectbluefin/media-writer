@@ -1149,6 +1149,10 @@ func (r *removeWindows) verifyVar(s *rwState) (string, error) {
 		}
 		s.VarRetries++
 		s.VarRetryBoot = boot
+		// The reason belongs to the try that just failed. Clear it so a
+		// later try that fails before the copy (and records nothing) does
+		// not end on this one's reason.
+		s.VarMoveError = ""
 		if err := r.saveState(s); err != nil {
 			return "", err
 		}

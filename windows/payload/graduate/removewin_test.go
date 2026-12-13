@@ -655,6 +655,42 @@ func TestVarMoveIsArmedAgainOnlyALimitedNumberOfTimes(t *testing.T) {
 	}
 }
 
+// The reason a /var copy refused belongs to that try. Arming the next try
+// clears it, so the final refusal does not show an earlier try's reason when
+// a later try failed before the copy could record one.
+func TestVarMoveRetryClearsTheLastTrysReason(t *testing.T) {
+	fx := newRWFixture(t)
+	fx.r.Drive = true
+	if err := fx.r.run(true); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	writeFile(t, fx.path("proc/cmdline"), []byte("root=UUID=x rw\n"))
+	fx.mountinfo(mRoot)
+	if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
+		t.Fatal(err)
+	}
+	for i := 1; i <= rwVarRetriesMax; i++ {
+		s := fx.state()
+		s.VarMoveError = fmt.Sprintf("old reason %d", i)
+		if err := fx.r.saveState(s); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, fx.path("proc/sys/kernel/random/boot_id"), []byte(fmt.Sprintf("retry-boot-%d\n", i)))
+		if err := fx.r.run(false); !errors.Is(err, errRebootRequired) {
+			t.Fatalf("try %d: %v", i, err)
+		}
+		if s := fx.state(); s.VarMoveError != "" {
+			t.Fatalf("try %d kept the reason %q", i, s.VarMoveError)
+		}
+	}
+	writeFile(t, fx.path("proc/sys/kernel/random/boot_id"), []byte("retry-boot-last\n"))
+	err := fx.r.run(false)
+	var r refusal
+	if !errors.As(err, &r) || strings.Contains(r.msg, "old reason") || !strings.Contains(r.msg, "journalctl") {
+		t.Fatalf("refusal %v", err)
+	}
+}
+
 // Stage 4 is only offered, and only runs, on a disk with one Windows: with a
 // second one, the MSR or WinRE found by type could be the other's.
 func TestOnlyADiskWithOneWindowsIsOffered(t *testing.T) {
