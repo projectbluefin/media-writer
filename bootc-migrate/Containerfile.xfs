@@ -1,4 +1,4 @@
-FROM ghcr.io/projectbluefin/dakota:stable@sha256:06f5511bca3ce5b44cb9069c2f34d77823b300ae7aada9e177075e986103b28e
+FROM ghcr.io/projectbluefin/dakota:stable@sha256:9092cb12ef8e134bb29b7a185dd4eb4f61299f5568d75d9c26457a9860a7d8d4
 
 # Install dracut (modules already present, just need the binary)
 RUN rpm-ostree install --apply-live --allow-inactive dracut
