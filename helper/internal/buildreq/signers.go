@@ -187,7 +187,8 @@ func canonicalRepo(ref string) string {
 }
 
 var (
-	trustOnce  sync.Once
+	// Pointer so tests can swap in a fresh Once without copying a lock.
+	trustOnce  = &sync.Once{}
 	trustRoot  root.TrustedMaterial
 	trustError error
 )

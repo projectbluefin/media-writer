@@ -149,7 +149,8 @@ func TestVerifySourceBrokenSignatureManifestIsNetwork(t *testing.T) {
 // present.
 func TestVerifySourceBrokenTrustRootIsEngine(t *testing.T) {
 	savedOnce, savedRoot, savedErr := trustOnce, trustRoot, trustError
-	trustOnce, trustRoot, trustError = sync.Once{}, nil, nil
+	trustOnce = &sync.Once{}
+	trustRoot, trustError = nil, nil
 	trustOnce.Do(func() { trustError = errors.New("trust root does not parse") })
 	defer func() { trustOnce, trustRoot, trustError = savedOnce, savedRoot, savedErr }()
 
