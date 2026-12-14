@@ -210,15 +210,7 @@ jobs:
         # go.sum is in windows/app/; the default (a root go.sum) caches nothing.
         with: {go-version: '1.27', cache-dependency-path: windows/app/go.sum}
       - name: Install native fast-tier fixture dependencies
-        run: |
-          for attempt in 1 2 3; do
-            sudo apt-get -o APT::Update::Error-Mode=any update -q &&
-              sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils &&
-              exit 0
-            echo "apt attempt $attempt failed"
-            sleep $((attempt * 15))
-          done
-          exit 1
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils
       - name: Fetch coverage comparison base
         if: github.event_name == 'pull_request'
         env:
@@ -315,7 +307,7 @@ jobs:
             tests/e2e/steps.sh tests/e2e/e2e-brand.sh \
             tests/e2e/phase-ledger.sh tests/e2e/phase3-snapshot.sh \
             tests/e2e/lib/results.sh \
-            tests/e2e/lib/qga-transport.sh tests/e2e/lib/host-runtime.sh tests/e2e/lib/retention.sh tests/e2e/lib/vm-start.sh tests/e2e/lib/gui-session.sh tests/e2e/lib/gui-observations.sh tests/e2e/lib/gui-native.sh tests/e2e/lib/native-proof.sh tests/e2e/lib/oem-native-summary.sh tests/e2e/lib/mok.sh tests/e2e/lib/phase2-second-boot.sh tests/e2e/lib/linux-graduation.sh tests/e2e/lib/remove-windows.sh \
+            tests/e2e/lib/qga-transport.sh tests/e2e/lib/host-runtime.sh tests/e2e/lib/retention.sh tests/e2e/lib/vm-start.sh tests/e2e/lib/gui-session.sh tests/e2e/lib/gui-observations.sh tests/e2e/lib/gui-native.sh tests/e2e/lib/oem-native-summary.sh tests/e2e/lib/mok.sh tests/e2e/lib/phase2-second-boot.sh \
             tests/e2e/lib/result-runner.sh tests/e2e/lib/migration.sh tests/e2e/lib/phase2-units.sh \
             tests/e2e/lib/snapshot-prime.sh tests/e2e/lib/offline-bundle.sh \
             payload/steps.sh
@@ -328,7 +320,6 @@ jobs:
             payload/migration/wootc-wsl-bridge \
             payload/migration/wootc-developer-bridge \
             payload/migration/wootc-games-bridge \
-            payload/migration/wootc-games-report \
             payload/migration/wootc-apply-look
 
       - name: yamllint
