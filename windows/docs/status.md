@@ -183,6 +183,12 @@ passed it in this repository yet (not run).
   confirms, it only counts the boot. It also writes the status to
   `/run/wootc-remove-windows-status.json`, which every user can read. The
   Linux app reads that file, because the desktop user cannot read the GPT.
+- The person gets a notification when the offer is available. At each login,
+  `wootc-remove-windows-notice` reads `/run/wootc-remove-windows-status.json`
+  and shows one notification to an administrator. A click opens the dialog.
+  After two "Not now" answers, or after the removal starts, it shows no more
+  notifications. The E2E cell checks that the notice is due before the removal
+  and stops after it. A unit test checks the notice logic without a desktop.
 - The app offers it only on a disk with one Windows. That disk has one data
   partition of the Windows type, one MSR at most and one WinRE at most. On a
   disk with more, the app shows why. A PC with a D: data partition does not

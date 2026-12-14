@@ -952,3 +952,26 @@ A fresh Windows install leaves the installer ISO in the virtual drive.
 BitLocker will not enroll a TPM protector while bootable media is present.
 The harness ejects the ISO before setup and checks that the drive is empty.
 The deployer's reboot supplies the restart that Windows requests.
+
+## 40. Autologin has no password for the `Login` collection
+
+The Dakota video (run 49205587835) showed the prompt
+`An application wants access to the keyring "Login", but it is locked`
+after the first login (#230). The product did not cause it. The harness did.
+
+- The video demo logged in with GDM autologin. Dakota uses oo7, not
+  `gnome-keyring`. `gdm-password` gives the typed password to `pam_oo7.so`.
+  `gdm-autologin` has no password to give. With no password,
+  `oo7-daemon` makes a `Login` collection and keeps it locked. The first
+  program that stores a secret then shows the prompt.
+- Proof, on `ghcr.io/projectbluefin/dakota:stable`: start
+  `oo7-daemon --login` with the password. The daemon opens `Login`, and a
+  test stores a secret in it. Start the daemon again with the same password:
+  it opens `Login`. With a wrong password, or with no password, `Login`
+  stays locked.
+- The demo now types the password into the GDM greeter, as a person does.
+  Then it reads the state of `Login` in the session (`login-keyring-open`).
+  Autologin is only a fallback. After autologin, expect a locked `Login`.
+- `migration-check.py` checks the PAM stack. On oo7, it starts the daemon
+  with the chosen password (`login-keyring`). It gives FAIL when the home
+  holds a `login.keyring` that another password made.
