@@ -1,5 +1,4 @@
-# Daily stale-run reaper for this tree's workflows (iso-builder-*.yml) and the
-# shared pr.yml entry workflow. Cancels
+# Daily stale-run reaper for this tree's workflows (iso-builder-*.yml). Cancels
 # runs stuck queued/in progress, deletes old completed runs and expired
 # artifacts, and leaves the newest run of every workflow + branch alone. All
 # logic lives in `just ci-reap-stale` (scripts/ci-reap-stale.py); this file
@@ -54,7 +53,5 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
           # The repository is shared with the other trees' workflows; their runs are not ours.
-          # Pull request runs of every tree start from the shared pr.yml entry workflow
-          # (tuna-os/media-writer#191, tracked in #467), so this reaper also keeps that one tidy.
-          REAP_WORKFLOW_PREFIX: .github/workflows/iso-builder-,.github/workflows/pr.yml
+          REAP_WORKFLOW_PREFIX: .github/workflows/iso-builder-
         run: just ci-reap-stale
