@@ -254,6 +254,10 @@ func headlessPolicyGate(cfg InstallConfig, diskSizeSet bool, policy func() (Mana
 	return gated, 0
 }
 
+// armLinuxGraduationFn is armLinuxGraduation, swappable so tests can stand
+// in a refusal the build host cannot stage.
+var armLinuxGraduationFn = armLinuxGraduation
+
 func headlessStatus() int {
 	return headlessStatusWithReader(readStatusState, verifyReportedLinuxHealth)
 }
