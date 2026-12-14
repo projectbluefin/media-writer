@@ -15,6 +15,7 @@
 #
 #   wootc-remove-windows-notice           show the notice if it is due
 #   wootc-remove-windows-notice --check   print the decision, exit 0 if due
+import datetime
 import gettext
 import grp
 import json
@@ -66,13 +67,29 @@ def is_admin(groups=None):
     return any(g in groups for g in ADMIN_GROUPS)
 
 
-def decide(offer, state, admin=True):
+def offered(offer, now=None):
+    """Same rule as wootc-go-native-gui remove_windows_offered()."""
+    if offer.get("offered") is True:
+        return True
+    at, reasons = offer.get("offerAt"), offer.get("reasons") or []
+    if not at or not isinstance(reasons, list) or len(reasons) != 1 or offer.get("stage"):
+        return False
+    try:
+        at = datetime.datetime.fromisoformat(at.replace("Z", "+00:00"))
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if at.tzinfo is None:
+        return False
+    return (now or datetime.datetime.now(datetime.timezone.utc)) >= at
+
+
+def decide(offer, state, admin=True, now=None):
     """(due, reason). Pure, so the rules are tested without a session."""
     if offer.get("stage") == "done":
         return False, "Windows is removed"
     if offer.get("stage"):
         return False, "the removal has started"
-    if offer.get("offered") is not True:
+    if not offered(offer, now=now):
         return False, "Remove Windows is not available yet"
     if not admin:
         return False, "this account is not an administrator"

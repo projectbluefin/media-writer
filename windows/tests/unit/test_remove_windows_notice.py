@@ -51,6 +51,24 @@ class DecisionTests(unittest.TestCase):
         self.assertTrue(notice.is_admin({'sudo', 'users'}))
         self.assertFalse(notice.is_admin({'users'}))
 
+    def test_due_once_the_one_day_wait_offer_at_passes(self):
+        import datetime as dt
+        utc = dt.timezone.utc
+        at = '2026-12-07T08:00:00Z'
+        before = dt.datetime(2026, 12, 7, 7, 59, tzinfo=utc)
+        after = dt.datetime(2026, 12, 7, 8, 0, tzinfo=utc)
+        waiting = {'offered': False, 'stage': '', 'reasons': ['wait'], 'offerAt': at}
+        self.assertFalse(notice.decide(waiting, {}, now=before)[0])
+        self.assertTrue(notice.decide(waiting, {}, now=after)[0])
+        for blocked in (
+            dict(waiting, reasons=['wait', 'power']),
+            dict(waiting, reasons=[]),
+            dict(waiting, stage='confirmed'),
+            dict(waiting, offerAt='not a time'),
+            dict(waiting, offerAt='2026-12-07T08:00:00'),
+        ):
+            self.assertFalse(notice.decide(blocked, {}, now=after)[0], blocked)
+
 
 class StateTests(unittest.TestCase):
     def setUp(self):

@@ -73,9 +73,12 @@ class RemoveWindowsTests(unittest.TestCase):
         self.assertFalse(gui.wants_remove_windows_dialog({'offered': True, 'stage': 'confirmed'}))
         self.assertTrue(gui.wants_remove_windows_dialog({'offered': True, 'stage': ''}))
         src = GUI.read_text()
-        body = src[src.index('def do_activate'):]
-        self.assertIn('win.confirm_remove_windows(rw)', body)
-        self.assertIn('"--remove-windows" in sys.argv', src)
+        body = src[src.index('class App('):]
+        self.assertIn('Gio.ApplicationFlags.HANDLES_COMMAND_LINE', body)
+        self.assertIn('def do_command_line(self, cl):', body)
+        self.assertIn('"--remove-windows" in cl.get_arguments()', body)
+        self.assertIn('self.win.confirm_remove_windows(rw)', body)
+        self.assertIn('App().run(sys.argv)', body)
 
     def test_run_confirms_and_asks_for_restarts(self):
         fake = FakeEngine(self)
