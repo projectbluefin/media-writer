@@ -952,3 +952,30 @@ A fresh Windows install leaves the installer ISO in the virtual drive.
 BitLocker will not enroll a TPM protector while bootable media is present.
 The harness ejects the ISO before setup and checks that the drive is empty.
 The deployer's reboot supplies the restart that Windows requests.
+
+## 40. A service account is not a person, on every image
+
+Dakota (run 48860901034) wrote every session record except
+`bridge-steam.json`, and its account check failed with
+`su: Permission denied`. Both came from a difference in the image, not in
+the import code path that the other cells proved.
+
+- The Steam bridge picked "people" with a shell that was not exactly
+  `/usr/sbin/nologin` or `/bin/false`. Dakota's `nobody` has the shell
+  `/usr/bin/nologin` and the home `/`. The bridge took it, refused the home
+  that root owns, and stopped before it got to the person. Use
+  `people()` in `wootc_import_safety.py`: UID 1000 to 65533, any shell that
+  ends in `/nologin` or `/false` is not a person. That is the rule that
+  `wootc-mount-user-dirs` and `wootc-wifi-bridge` already used.
+- One account that the run cannot use now gives a failed entry for that
+  account. The run does not stop for the other accounts.
+- Dakota's `/etc/pam.d/su` has `auth required pam_wheel.so use_uid`. PAM
+  refuses su from `nobody` before the password matters. The checker now runs
+  su from the account itself, an administrator, which must still give the
+  password. PAM must still refuse a wrong password.
+- On Dakota, `bootc status` exits 1 on a root.disk install. It does not
+  find the ESP that GRUB started from (`ESP with uuid … not found`). GRUB names the Windows
+  disk's ESP in `LoaderDevicePartUUID`, and bootc looks only beside its own
+  root. The first-boot collector and the ESP controller now read the booted
+  deployment's `.origin` file when the root is composefs
+  (`measure_booted_image`). bootc status reads the same file.
