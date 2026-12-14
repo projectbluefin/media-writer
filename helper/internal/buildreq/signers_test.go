@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/projectbluefin/media-writer/helper/internal/catalog"
@@ -127,6 +129,35 @@ func TestVerifySourcePinsTheSignedDigest(t *testing.T) {
 	}
 	if got.Image != "ghcr.io/"+fixtureRepo+":stable" || got.Target.Platform != "linux/amd64" {
 		t.Fatalf("request changed: %+v", got)
+	}
+}
+
+// A signature manifest that does not parse is a fault in what the registry
+// served, not a wrong signer: it is a network error.
+func TestVerifySourceBrokenSignatureManifestIsNetwork(t *testing.T) {
+	src := dakotaRegistry(t)
+	src.signature = []byte("not json")
+	_, err := VerifySource(context.Background(), src.client(t), dakotaRequest(t, "ghcr.io/"+fixtureRepo+":stable"))
+	kind, _ := protocol.Classify(err)
+	if kind != protocol.KindNetwork {
+		t.Fatalf("kind = %s, err %v", kind, err)
+	}
+}
+
+// A fault in the helper's own check (its Sigstore trust root does not load)
+// is an engine error, not a wrong signer, even when a good signature is
+// present.
+func TestVerifySourceBrokenTrustRootIsEngine(t *testing.T) {
+	savedOnce, savedRoot, savedErr := trustOnce, trustRoot, trustError
+	trustOnce, trustRoot, trustError = sync.Once{}, nil, nil
+	trustOnce.Do(func() { trustError = errors.New("trust root does not parse") })
+	defer func() { trustOnce, trustRoot, trustError = savedOnce, savedRoot, savedErr }()
+
+	src := dakotaRegistry(t)
+	_, err := VerifySource(context.Background(), src.client(t), dakotaRequest(t, "ghcr.io/"+fixtureRepo+":stable"))
+	kind, _ := protocol.Classify(err)
+	if kind != protocol.KindEngine {
+		t.Fatalf("kind = %s, err %v", kind, err)
 	}
 }
 

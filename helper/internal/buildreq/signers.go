@@ -245,7 +245,12 @@ func VerifySource(ctx context.Context, c *registry.Client, doc []byte) ([]byte, 
 		return nil, protocol.Wrap(protocol.KindNetwork, err, "Could not check the system image on the server. Check your internet connection and try again.")
 	}
 	if err := verifyImageSignature(ctx, c, repo, digest, signer); err != nil {
-		if isNetworkError(err) {
+		var se *setupError
+		if errors.As(err, &se) {
+			return nil, protocol.Wrap(protocol.KindEngine, err, "The app could not start its signature check. Install the app again.")
+		}
+		var fe *fetchError
+		if errors.As(err, &fe) || isNetworkError(err) {
 			return nil, protocol.Wrap(protocol.KindNetwork, err, "Could not check the system image's signature. Check your internet connection and try again.")
 		}
 		return nil, protocol.Wrap(protocol.KindVerifyMismatch, err, verifyMessage)
@@ -285,6 +290,22 @@ func isNetworkError(err error) bool {
 func signatureError(format string, a ...any) error {
 	return fmt.Errorf(format, a...)
 }
+
+// setupError is a fault in the helper's own signature check (its Sigstore
+// trust root or verifier), not in the image. It is never reported as a
+// wrong signer.
+type setupError struct{ err error }
+
+func (e *setupError) Error() string { return e.err.Error() }
+func (e *setupError) Unwrap() error { return e.err }
+
+// fetchError is a fault in what the registry served (for example a
+// signature manifest that does not parse), not a statement about the
+// signer.
+type fetchError struct{ err error }
+
+func (e *fetchError) Error() string { return e.err.Error() }
+func (e *fetchError) Unwrap() error { return e.err }
 
 // cosignLayer is one layer of a legacy cosign signature manifest.
 type cosignLayer struct {
@@ -336,14 +357,14 @@ func verifyImageSignature(ctx context.Context, c *registry.Client, repo, digest 
 	}
 	var m cosignManifest
 	if err := json.Unmarshal(body, &m); err != nil {
-		return signatureError("signature manifest %s:%s: %v", repo, tag, err)
+		return &fetchError{fmt.Errorf("signature manifest %s:%s: %w", repo, tag, err)}
 	}
 	if len(m.Layers) == 0 {
 		return signatureError("signature manifest %s:%s has no layers", repo, tag)
 	}
 	roots, err := trustedRoot()
 	if err != nil {
-		return signatureError("Sigstore trusted root: %v", err)
+		return &setupError{fmt.Errorf("Sigstore trusted root: %w", err)}
 	}
 	v, err := verify.NewVerifier(roots,
 		verify.WithSignedCertificateTimestamps(1),
@@ -351,7 +372,7 @@ func verifyImageSignature(ctx context.Context, c *registry.Client, repo, digest 
 		verify.WithObserverTimestamps(1),
 	)
 	if err != nil {
-		return signatureError("signature verifier: %v", err)
+		return &setupError{fmt.Errorf("signature verifier: %w", err)}
 	}
 	var last error
 	for _, l := range m.Layers {

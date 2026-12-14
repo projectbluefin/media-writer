@@ -44,7 +44,10 @@ Error kinds with extra fields:
 - `verify-mismatch` (no extra fields): the source image has no keyless cosign
   signature, its certificate is not the signer the helper trusts, or the
   request names a Project Bluefin image but fetches it from a registry other
-  than ghcr.io. `build` finds this before it downloads the image.
+  than ghcr.io. `build` finds this before it downloads the image. A fault in
+  the helper's own check, such as a trust root that does not load, is an
+  `engine` error instead, and a signature manifest the registry serves that
+  does not parse is a `network` error; neither is a wrong-signer verdict.
 
 ## Subcommands
 
