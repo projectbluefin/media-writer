@@ -357,6 +357,15 @@ class SuLogin(unittest.TestCase):
         ok, transcript = check.su_login("wootc", "wrong", "NONCE_2", su=self.su, drop_privileges=False)
         self.assertFalse(ok, transcript)
 
+    @unittest.skipUnless(os.geteuid() == 0, "changing to another uid needs root")
+    def test_su_runs_as_the_caller_account_for_pam_wheel(self):
+        """Dakota's su requires the caller in wheel: su runs as the account."""
+        os.chmod(self.dir, 0o755)
+        Path(self.su).write_text("#!/bin/sh\nprintf 'Password: '\nread -r pw\necho \"uid=$(id -u)\"\n")
+        caller = SimpleNamespace(pw_name="wootc-e2e-none", pw_uid=4242, pw_gid=4242)
+        ok, transcript = check.su_login("wootc", "x", "uid=4242", su=self.su, caller=caller)
+        self.assertTrue(ok, transcript)
+
 
 class LoginKeyring(unittest.TestCase):
     """#230: the GDM password login must hand the password to the keyring."""
