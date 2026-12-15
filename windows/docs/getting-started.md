@@ -13,7 +13,7 @@ from the
 
 **[Download Bluefin-Media-Writer-Windows-x64.msi](https://github.com/projectbluefin/media-writer/releases/latest/download/Bluefin-Media-Writer-Windows-x64.msi)**
 from the latest release. This one file is enough: the app gets the other
-files that it needs during the move. Older releases are named differently.
+files that it needs during the move. Older releases use other file names.
 See the [native shell status](winui-shell.md) and [verification matrix](status.md)
 before you test a preview or source build.
 
