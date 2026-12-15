@@ -211,6 +211,8 @@ jobs:
         with: {go-version: '1.27', cache-dependency-path: windows/app/go.sum}
       - name: Install native fast-tier fixture dependencies
         run: |
+          # The runner's preinstalled Microsoft apt repo is unused here; its outages must not fail the job.
+          sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null | sudo xargs -0 -r rm -f
           for attempt in 1 2 3; do
             sudo apt-get -o APT::Update::Error-Mode=any update -q &&
               sudo apt-get install -y -qq bats rsync qemu-system-common qemu-system-gui binutils &&

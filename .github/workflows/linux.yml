@@ -120,6 +120,8 @@ jobs:
           name: Bluefin-Media-Writer-Linux-${{ matrix.arch }}.flatpak
       - name: Install the bundle (pulls the GNOME runtime from Flathub)
         run: |
+          # The runner's preinstalled Microsoft apt repo is unused here; its outages must not fail the job.
+          sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null | sudo xargs -0 -r rm -f
           for attempt in 1 2 3; do
             if sudo apt-get -o APT::Update::Error-Mode=any update -q &&
               sudo apt-get install -y -q flatpak xvfb dbus-x11 python3-pip; then

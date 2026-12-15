@@ -148,6 +148,18 @@ class WorkflowSafety(unittest.TestCase):
         self.assertLess(submit.index('- name: Prepare verified wingetcreate'),
                         submit.index('- name: Submit to winget-pkgs'))
 
+    def test_apt_steps_drop_the_unused_microsoft_source_before_update(self):
+        # The runner's preinstalled packages.microsoft.com source is unused;
+        # its outage (403 on InRelease) must not fail Error-Mode=any updates.
+        steps = (('linux.yml', '- name: Install the bundle (pulls the GNOME runtime from Flathub)'),
+                 ('windows-ci.yml', '- name: Install native fast-tier fixture dependencies'))
+        for name, header in steps:
+            with self.subTest(workflow=name):
+                step = block((WORKFLOWS / name).read_text(), header)
+                self.assertIn('packages.microsoft.com', step)
+                self.assertLess(step.index('packages.microsoft.com'),
+                                step.index('apt-get -o APT::Update::Error-Mode=any update'))
+
 
 if __name__ == '__main__':
     unittest.main()
