@@ -14,11 +14,11 @@ on:
   push:
     branches: [main]
     paths: ['windows/**', 'catalog/**', '.github/workflows/windows-*.yml']
-  # No paths filter: the workflow must report on every PR so that
-  # `windows-ci-required` can be a required check. The `changes` job scopes the
-  # heavy jobs instead.
-  pull_request:
-  merge_group:
+  # Pull requests reach this workflow through pr.yml, unconditionally: this
+  # workflow must report on every PR so that `windows-ci-required` can be a
+  # required check. The `changes` job scopes the heavy jobs instead. The merge
+  # queue reaches it through pr.yml too (#477 review).
+  workflow_call:
   workflow_dispatch:
   # The full set once a day, whatever changed: the backstop for path scoping.
   schedule:
@@ -28,7 +28,7 @@ permissions:
   contents: read
 concurrency:
   # Keep every main/dispatch verdict, including queued runs (#363).
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: windows-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -64,7 +64,7 @@ jobs:
         # workflow's own root file keeps its repository path.
         run: |
           set -euo pipefail
-          scope_paths() { git diff --name-only "$@" -- . ':/.github/workflows/windows-ci.yml' | sed 's|^windows/||'; }
+          scope_paths() { git diff --no-renames --name-only "$@" -- . ':/.github/workflows/windows-ci.yml' | sed 's|^windows/||'; }
           case "$EVENT" in
             pull_request|merge_group)
               scope_paths HEAD^1 HEAD | tee /dev/stderr | .github/scripts/ci-scope.sh >> "$GITHUB_OUTPUT" ;;

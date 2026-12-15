@@ -22,8 +22,9 @@ name: media-writer-helper
 # on success). engine-smoke stays dispatch-only.
 
 on:
-  pull_request:
-  merge_group:
+  # Pull requests reach this workflow through pr.yml, and the merge queue
+  # reaches it through pr.yml too (#477 review).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -78,7 +79,9 @@ jobs:
           set -euo pipefail
           run=false
           if [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "merge_group" ]; then
-            changed="$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD)"
+            # --no-renames: a move must not hide under its new path only
+            # (#477 review).
+            changed="$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD)"
             if [ -n "$changed" ]; then
               while IFS= read -r path; do
                 case "$path" in
@@ -330,7 +333,8 @@ jobs:
             ${{ runner.temp }}/write.json
           if-no-files-found: ignore
 
-  # Sentinel job for branch protection — reports on every PR and merge_group.
+  # Sentinel job for branch protection — reports on every run that reaches
+  # this workflow (PRs and the merge queue both arrive through pr.yml).
   # Accepts 'skipped' so PRs outside helper's paths stay green without running
   # the full build/test matrix.
   helper-required:
