@@ -54,10 +54,16 @@ FIELD=tests/field/verify-uninstall.ps1
 
 @test "restoration re-enables only what was on, and reads values not substrings" {
     # A machine that had hibernation off must still have it off afterwards.
+    # The decision lives in powerRestorePlan: only an exact "1" re-enables.
     run bash -c "sed -n '/^func restorePriorPowerState/,/^}/p' $PROBE"
     [ "$status" -eq 0 ]
-    [[ "$output" == *'hibernate == "1"'* ]]
-    [[ "$output" == *'hiberboot == "1"'* ]]
+    [[ "$output" == *'powerRestorePlan(hibernate, hiberboot)'* ]]
+    [[ "$output" == *'if restoreHibernate {'* ]]
+    [[ "$output" == *'if restoreHiberboot {'* ]]
+    run bash -c "sed -n '/^func powerRestorePlan/,/^}/p' app/power_state.go"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'case "1":'* ]]
+    [[ "$output" == *'*recorded.set = true'* ]]
     # The old reader could not tell 1 from 10, nor "was off" from "never read".
     [[ "$output" != *'strings.Contains'* ]]
     grep -q 'func parsePriorPower' app/power_state.go
