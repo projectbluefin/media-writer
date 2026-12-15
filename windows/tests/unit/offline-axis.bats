@@ -136,8 +136,12 @@ EOF
     [ ! -f "$BATS_TEST_TMPDIR/bundle/bundle.json" ]
 }
 
-@test "matrix carries an offline smoke cell on the script path" {
-    grep -v '^#' "$MATRIX" | grep -P '^smoke\t' | grep -q 'offline=on'
+@test "matrix carries a Bluefin Dakota offline smoke cell on the script path" {
+    row=$(awk -F'\t' '!/^#/ && $1=="smoke" && $7 ~ /(^|,)offline=on(,|$)/' "$MATRIX")
+    [ -n "$row" ]
+    # Fork scope: offline cells must target Bluefin Dakota only.
+    bad=$(awk -F'\t' '!/^#/ && $7 ~ /(^|,)offline=on(,|$)/ && $3 !~ /^ghcr\.io\/projectbluefin\/dakota/' "$MATRIX")
+    [ -z "$bad" ]
 }
 
 @test "offline=on translates to --offline on the remote invocation" {
