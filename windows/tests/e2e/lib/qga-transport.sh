@@ -16,6 +16,10 @@ wootc_qga_valid_timeout() {
 WOOTC_QGA_TRANSPORT_EXIT=42
 WOOTC_QGA_RECONNECT_ATTEMPTS="${WOOTC_QGA_RECONNECT_ATTEMPTS:-3}"
 WOOTC_QGA_RECONNECT_SETTLE_S="${WOOTC_QGA_RECONNECT_SETTLE_S:-3}"
+# A single read-only boot observation may need longer than a QGA ping when
+# Windows PowerShell/CIM is busy; keep each poll bounded, but not so short
+# that every attempt is killed while the guest is still answering.
+WOOTC_QGA_BOOT_OBSERVE_MAX_S="${WOOTC_QGA_BOOT_OBSERVE_MAX_S:-15}"
 
 qga_call() {
     local timeout_s="${WOOTC_QGA_CALL_TIMEOUT-60}"
@@ -173,9 +177,10 @@ wootc_qga_boot_configure() {
     WOOTC_QGA_BOOT_PARSER="$1"
 }
 qga_windows_boot_observe() {
-    local budget="$1" result
+    local budget="$1" result max="${WOOTC_QGA_BOOT_OBSERVE_MAX_S:-15}"
     wootc_qga_valid_timeout "$budget" || return 2
-    [ "$budget" -le 5 ] || budget=5
+    wootc_qga_valid_timeout "$max" || max=15
+    [ "$budget" -le "$max" ] || budget="$max"
     # shellcheck disable=SC2016
     result=$(WOOTC_QGA_CALL_TIMEOUT="$budget" qga_powershell '
 $ErrorActionPreference = "Stop"
@@ -217,12 +222,14 @@ qga_restart_windows() {
     local label="$1" budget="${2-600}" deadline baseline_deadline remaining before requested pause
     wootc_qga_valid_timeout "$budget" || { infra_fail "Invalid Windows restart deadline"; return 2; }
     deadline=$(( $(date +%s) + budget ))
-    # One observation is capped at 5 s, and a busy guest (servicing just
-    # stopped, a fixture account just repaired) can miss that once: runs
-    # 44673333510 and 44699838765 refused their restart on a single miss.
-    # Retry the read, as qga_wait_reboot does, for up to 60 s of the budget.
-    # The restart itself is still requested at most once.
-    baseline_deadline=$(( $(date +%s) + (budget < 60 ? budget : 60) ))
+    # A busy guest (servicing just stopped, a fixture account just repaired)
+    # can miss a read once: runs 44673333510 and 44699838765 refused their
+    # restart on a single miss, and run 49361106585 missed every 5 s read for
+    # a full minute after OEM setup even though the guest and QGA stayed up.
+    # Retry the read for up to three minutes of the budget, with each attempt
+    # allowed to wait long enough for PowerShell/CIM to answer. The restart
+    # itself is still requested at most once.
+    baseline_deadline=$(( $(date +%s) + (budget < 180 ? budget : 180) ))
     wootc_phase_boundary
     until before=$(qga_windows_boot_observe "$((baseline_deadline - $(date +%s)))"); do
         remaining=$((baseline_deadline - $(date +%s)))

@@ -2791,7 +2791,10 @@ recovery_check() {
 
     # 4. Uninstall test
     step "Recovery Stage 4: Testing clean uninstall from interrupted/retried state..."
-    qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall 2>&1"' 2>&1 | tee "$evidence/stage4-uninstall.txt" | sed 's/^/    uninstall: /' || true
+    # Uninstall makes several PowerShell/BCD/ESP calls and can exceed the 60s
+    # QGA default on a busy guest. Killing the client at 60s left the
+    # assertions checking a half-done uninstall (run 49392925407).
+    WOOTC_QGA_CALL_TIMEOUT=900 qga_powershell 'cmd.exe /d /c "C:\wootc\wootc.exe uninstall 2>&1"; Write-Output ("EXIT=" + $LASTEXITCODE)' 2>&1 | tee "$evidence/stage4-uninstall.txt" | sed 's/^/    uninstall: /' || true
     local un_out
     un_out=$(qga_powershell 'powershell.exe -ExecutionPolicy Bypass -File C:\OEM\assert-recovery.ps1 -Stage uninstalled' 2>&1 || true)
     printf '%s\n' "$un_out" | tee "$evidence/stage4-uninstalled.txt" | sed 's/^/    recovery-uninstall: /'

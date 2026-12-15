@@ -177,6 +177,11 @@ block_device() {
     grep -q 'inst /usr/lib/wootc/migration/wootc-remove-windows.service$' "$REPO_ROOT/payload/deployer/module-setup.sh"
     U="$REPO_ROOT/payload/migration/wootc-remove-windows.service"
     [ "$(unit_value "$U" ExecStart)" = "/var/usrlocal/bin/wootc-graduate remove-windows boot" ]
+    # A BitLocker C: is open only after the bridge, and the copy step at
+    # boot needs it (#232). Ordering only: without Windows it still runs.
+    unit_value "$U" After | grep -qw wootc-passthrough.service
+    run grep -E '^Requires=' "$U"
+    [ "$status" -ne 0 ]
     # Without Windows the kernel refresh still runs.
     run grep -E '^Requires=.*wootc-host-bind' "$REPO_ROOT/payload/migration/wootc-esp-sync.service"
     [ "$status" -ne 0 ]

@@ -111,6 +111,14 @@ setup() {
     grep -q 'WOOTC_QGA_CALL_TIMEOUT' "$E2E"
 }
 
+@test "recovery Stage 4 uninstall is not cut off by the default QGA timeout" {
+    # Stage 4 runs wootc.exe uninstall, which makes several PowerShell, BCD and
+    # ESP calls. On a busy guest it takes over 60s; killing the QGA client at
+    # the default left Stage 4 asserting against a half-done uninstall
+    # (run 49392925407). Give it the same long budget as the other uninstall.
+    grep -q 'WOOTC_QGA_CALL_TIMEOUT=900 qga_powershell .*wootc.exe uninstall 2>&1' "$E2E"
+}
+
 @test "Phase-2 boot failure reports actual waited time, not the nominal budget" {
     # It claimed "did not boot within 5 minutes" after waiting considerably
     # longer, which sent debugging after a boot-speed problem that did not exist.

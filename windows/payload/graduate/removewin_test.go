@@ -139,6 +139,7 @@ type fakeRW struct {
 	failConv bool
 	busyConv bool
 	convOut  string // when set: wootc-convert-dir fails with this output
+	docsOut  string // when set: wootc-copy-windows-documents fails with this output
 	varUUID  string
 }
 
@@ -151,6 +152,11 @@ func (f *fakeRW) RunInput(input, name string, args ...string) (string, error) {
 	f.calls = append(f.calls, call)
 	fx := f.fx
 	switch name {
+	case "wootc-copy-windows-documents":
+		if f.docsOut != "" {
+			return f.docsOut, errors.New("wootc-copy-windows-documents: exit status 1")
+		}
+		return "[wootc-files-copy] every Windows document already has an identical copy in Linux\n", nil
 	case "wootc-convert-dir":
 		if f.failConv {
 			return "", errors.New("rsync failed")
@@ -216,15 +222,6 @@ func (f *fakeRW) RunInput(input, name string, args ...string) (string, error) {
 		}
 	}
 	return "", nil
-}
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }
 
 // writeDiskKeepingSlots rewrites the GPT with empty slots for deleted
@@ -880,5 +877,142 @@ func TestRemoveWindowsMasksBridgeUnitsInstalledInEtc(t *testing.T) {
 	// Retiring again (a retried run) is harmless.
 	if err := fx.r.retireUnit("wootc-passthrough.service"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A BitLocker PC (#232): root.disk lives on an unencrypted volume, which is
+// the host mount; C: is vda3, and the bridge unlocks it as a device-mapper
+// device stacked on vda3 (ntfs-3g, so the mounts carry a FUSE number).
+const (
+	mStorage   = "8:17 /run/initramfs/wootc-host fuseblk /dev/vdb1"
+	mBitlk     = "0:50 /run/wootc/bitlk-tmp fuseblk /dev/mapper/wootc-bitlk-1"
+	mBitlkPics = "0:50 /var/home/alice/Pictures fuseblk /dev/mapper/wootc-bitlk-1"
+)
+
+func newBitLockerFixture(t *testing.T) *rwFixture {
+	fx := newRWFixture(t)
+	fx.r.Drive = true
+	fx.mountinfo(mRoot, mStorage)
+	return fx
+}
+
+// unlock is what wootc-passthrough does when the recovery key opens C:.
+func (fx *rwFixture) unlock() {
+	os.MkdirAll(fx.path("sys/devices/vda/vda3/holders/dm-0"), 0o755)
+	writeFile(fx.t, fx.path("sys/class/block/dm-0/dev"), []byte("253:0\n"))
+	writeFile(fx.t, fx.path("dev/dm-0"), nil)
+	os.MkdirAll(fx.path("dev/mapper"), 0o755)
+	os.Symlink("../dm-0", fx.path("dev/mapper/wootc-bitlk-1"))
+	fx.mountinfo(mRoot, mStorage, mBitlk, mBitlkPics)
+}
+
+func (fx *rwFixture) documentCopy(source string) {
+	writeFile(fx.t, fx.path(rwDocumentCopies), []byte("alice\t/var/home/alice\t"+source+"\t/run/wootc/bitlk-tmp/Users/alice/\n"))
+}
+
+func callsOf(fx *rwFixture, prefix string) []string {
+	var out []string
+	for _, c := range fx.sys.calls {
+		if strings.HasPrefix(c, prefix) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// The host volume alone is not C:. With C: locked, nothing is offered and
+// nothing starts, though the host volume is mounted.
+func TestBitLockerRemovalNeedsCItselfOpen(t *testing.T) {
+	fx := newBitLockerFixture(t)
+	st, err := fx.r.status()
+	if err != nil || st.Offered {
+		t.Fatalf("offered with a locked BitLocker C:: %+v %v", st, err)
+	}
+	if !strings.Contains(strings.Join(st.Reasons, ";"), "not open") {
+		t.Fatalf("no reason names the closed drive: %v", st.Reasons)
+	}
+	if err := fx.r.run(true); err == nil {
+		t.Fatal("started with a locked BitLocker C:")
+	}
+	fx.unlock()
+	if st, err = fx.r.status(); err != nil || !st.Offered || strings.Join(st.Bridged, ",") != "/var/home/alice/Pictures" {
+		t.Fatalf("not offered with C: unlocked: %+v %v", st, err)
+	}
+}
+
+// Documents of a BitLocker C: is a copy, made once; it is brought up to date
+// before the bound folders are converted (and the recovery key retired).
+func TestBitLockerRemovalCopiesDocumentsFirst(t *testing.T) {
+	fx := newBitLockerFixture(t)
+	fx.unlock()
+	fx.documentCopy("/run/wootc/bitlk-tmp/Users/alice/Documents")
+	if err := fx.r.run(true); !errors.Is(err, errRebootRequired) {
+		t.Fatalf("first run: %v", err)
+	}
+	s := fx.state()
+	if s.Stage != "detach-armed" || strings.Join(s.Converted, ",") != "alice/Documents,alice/Pictures" {
+		t.Fatalf("state %+v", s)
+	}
+	docs := callsOf(fx, "wootc-copy-windows-documents")
+	if len(docs) != 1 || docs[0] != "wootc-copy-windows-documents --final /run/wootc/bitlk-tmp/Users/alice/Documents /var/home/alice alice /run/wootc/bitlk-tmp/Users/alice/" {
+		t.Fatalf("documents copy calls: %v", docs)
+	}
+	first := -1
+	for i, c := range fx.sys.calls {
+		if strings.HasPrefix(c, "wootc-convert-dir") && first < 0 {
+			first = i
+		}
+		if strings.HasPrefix(c, "wootc-copy-windows-documents") && first >= 0 {
+			t.Fatal("a folder was converted before the Documents copy was finished")
+		}
+	}
+	// The next boot is detached only when C: is not open either.
+	writeFile(t, fx.path("proc/cmdline"), []byte("root=UUID=x rw\n"))
+	fx.mountinfo(mRoot, mBitlk)
+	if err := fx.r.run(false); err == nil || errors.Is(err, errRebootRequired) {
+		t.Fatalf("a boot with C: unlocked passed as detached: %v", err)
+	}
+	if s := fx.state(); s.Stage != "detach-armed" {
+		t.Fatalf("stage %s", s.Stage)
+	}
+}
+
+func TestBitLockerRemovalRefusesWhileDocumentsAreNotCopied(t *testing.T) {
+	cases := map[string]func(fx *rwFixture){
+		"the copy fails": func(fx *rwFixture) {
+			fx.documentCopy("/run/wootc/bitlk-tmp/Users/alice/Documents")
+			fx.sys.docsOut = "[wootc-files-copy] WARNING: not enough free Linux space to copy 3 changed Windows document(s)\n"
+		},
+		"the source is not on C:": func(fx *rwFixture) {
+			fx.documentCopy("/run/initramfs/wootc-host/Users/alice/Documents")
+		},
+		"the record is damaged": func(fx *rwFixture) {
+			writeFile(t, fx.path(rwDocumentCopies), []byte("alice\trelative/home\n"))
+		},
+		// The bridge writes the record before every copy and drops it when it
+		// cannot write it, so no record with C: open means the copies are
+		// unknown. Without this refusal, nothing would be copied and C: would
+		// go with the Windows edits made after the first copy.
+		"the record is missing": func(fx *rwFixture) {},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			fx := newBitLockerFixture(t)
+			fx.unlock()
+			change(fx)
+			err := fx.r.run(true)
+			if err == nil || errors.Is(err, errRebootRequired) {
+				t.Fatalf("not refused: %v", err)
+			}
+			if c := callsOf(fx, "wootc-convert-dir"); len(c) != 0 {
+				t.Fatalf("folders converted: %v", c)
+			}
+			if c := callsOf(fx, "systemctl mask"); len(c) != 0 {
+				t.Fatalf("the bridge was turned off: %v", c)
+			}
+			if s := fx.state(); s.Stage != "confirmed" {
+				t.Fatalf("stage %s after a refusal", s.Stage)
+			}
+		})
 	}
 }

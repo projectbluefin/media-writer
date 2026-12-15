@@ -103,6 +103,10 @@ Windows stays, and `root.disk` stays on its drive.
   reads the two partition GUIDs from this copy.
 - Uninstall with "give the space back" deletes the two partitions and extends
   C: to its earlier size.
+- On a PC with BitLocker on C:, the app stores the recovery key before it
+  shrinks C: (#232). Linux needs the key to open C: and copy the person's
+  files before Windows goes. Without the key, the app takes no space from
+  Windows. The app also refuses a C: while Windows still changes it.
 - Status: unproven. Only the tests ran, and they replace the storage commands
   with mocks. No `windows-e2e` cell has measured C: before and after on a real
   Windows VM.
@@ -193,11 +197,23 @@ passed it in this repository yet (not run).
   partition of the Windows type, one MSR at most and one WinRE at most. On a
   disk with more, the app shows why. A PC with a D: data partition does not
   get stage 4. A PC with a second recovery partition does not get it either.
+- Linux must have the Windows drive C: itself open. The host volume is not
+  enough. On a BitLocker PC, the host volume is the unencrypted volume with
+  `root.disk`, and C: can stay locked.
 - After the confirmation, it copies each bridged folder into Linux. When an
   app keeps a folder open, it stops with a message that names the app. The
   next run continues. It turns
   off the bridge, drops `wootc.host_uuid=` from the native entry, and puts the
   Linux firmware entry first. Then the computer restarts.
+- On a BitLocker C:, Linux makes a copy of Documents at the first boot and
+  does not update it. Before the removal, `wootc-copy-windows-documents
+  --final` compares each Windows document with the copies in Linux. It
+  copies each file that has no identical copy into a new folder of
+  Documents. It does not change Linux files. If the copy fails, the removal
+  stops, and Windows stays. The bridge writes down each copy it starts. It
+  drops that record when it cannot write it. A boot with an open BitLocker
+  C: and no record stops the removal. That boot cannot know which copies
+  failed, so Windows would go before the catch-up.
 - On a boot without Windows, it deletes C: and the MSR in one GPT write. This
   is the commit point. It identifies each partition by the room receipt and
   by its GPT type. It refuses a partition that is in use.
@@ -212,6 +228,25 @@ passed it in this repository yet (not run).
   Windows Boot Manager entry, `EFI/Microsoft` and the Phase 2 files.
 - Each step writes its stage to `/var/lib/wootc/remove-windows.json` on the
   Linux root. Until the commit point, Windows still starts after a refusal.
+
+### BitLocker on C: (#232)
+
+- Linux cannot start from a file in an encrypted C:. Thus `root.disk` is on
+  an unencrypted volume, and C: stays encrypted. The app refuses "Replace
+  Windows" with BitLocker on C: and Linux stored on C:. It also refuses
+  while Windows encrypts or decrypts C:.
+- The room goes after C:. The volume with `root.disk` stays after the room.
+  `wootc.exe graduate` finds the install on that volume.
+- Stage 4 needs C: open in Linux, with the recovery key. It updates the copy
+  of Documents first (see above). `wootc-remove-windows.service` starts
+  after `wootc-passthrough.service`, so the bridge has opened C: and
+  recorded the Documents copies.
+- After the removal, the volume that held `root.disk` stays on the disk.
+  Linux does not use its space yet.
+- Status: not proven. In this repository, the E2E harness keeps
+  `remove_windows` and `WOOTC_E2E_BITLOCKER=on` apart. The BitLocker fixture
+  adds a second data partition for Windows. Stage 4 refuses such a disk. The
+  Go and bats tests run the checks on files and fixture mounts.
 
 ## Historical native-cycle evidence (KVM E2E rig: Windows 11 + TPM 2.0 + Secure Boot)
 

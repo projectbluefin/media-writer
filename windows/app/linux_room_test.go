@@ -602,3 +602,59 @@ func parseFishermanSizeBytes(s string) (uint64, error) {
 		return 0, errors.New("unsupported size unit")
 	}
 }
+
+// On a BitLocker C:, Linux reads C: with its recovery key to copy the
+// person's files before Windows is removed (#232). Without the key no space
+// is taken from Windows.
+func TestReplaceWindowsKeepsTheRecoveryKeyBeforeTheRoom(t *testing.T) {
+	const key = "111111-222222-333333-444444-555555-666666-777777-888888"
+	var written []string
+	capture := func(k string) func(string) string { return func(string) string { return k } }
+	write := func(err error) func(string) error {
+		return func(k string) error { written = append(written, k); return err }
+	}
+	if err := keepRoomRecoveryKey("off", capture(""), write(nil)); err != nil || len(written) != 0 {
+		t.Fatalf("an unencrypted C: needs no key: %v %v", err, written)
+	}
+	if err := keepRoomRecoveryKey("on", capture(key), write(nil)); err != nil || strings.Join(written, ",") != key {
+		t.Fatalf("the key was not stored: %v %v", err, written)
+	}
+	if err := keepRoomRecoveryKey("on", capture(""), write(nil)); err == nil {
+		t.Fatal("a BitLocker C: without a readable key was accepted")
+	}
+	if err := keepRoomRecoveryKey("on", capture(key), write(errors.New("acl"))); err == nil {
+		t.Fatal("a key that could not be stored was accepted")
+	}
+	for _, state := range []string{"encrypting", "decrypting", "unknown"} {
+		if err := keepRoomRecoveryKey(state, capture(key), write(nil)); err == nil {
+			t.Fatalf("%s accepted", state)
+		}
+	}
+}
+
+// A BitLocker C: is only a place Linux can leave behind (#232): the case is
+// proven with Linux on another, unencrypted drive. A C: Windows is still
+// encrypting is refused, as is an encrypted Linux root.
+func TestReplaceWindowsRefusalKnowsBitLocker(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  InstallConfig
+		si   SystemInfo
+		bad  bool
+	}{
+		{"unencrypted C: with Linux on C:", InstallConfig{StorageDrive: "C"}, SystemInfo{}, false},
+		{"unencrypted C: with Linux elsewhere", InstallConfig{StorageDrive: "D"}, SystemInfo{}, true},
+		{"BitLocker C: still encrypting", InstallConfig{StorageDrive: "D"}, SystemInfo{BitLockerOn: true, BitLockerState: "encrypting"}, true},
+		{"BitLocker C: with Linux on C:", InstallConfig{StorageDrive: "C"}, SystemInfo{BitLockerOn: true, BitLockerState: "on"}, true},
+		{"BitLocker C: with Linux elsewhere", InstallConfig{StorageDrive: "D"}, SystemInfo{BitLockerOn: true, BitLockerState: "on"}, false},
+		{"encrypted Linux root", InstallConfig{StorageDrive: "C", Encryption: "tpm2-luks"}, SystemInfo{}, true},
+		{"composefs", InstallConfig{StorageDrive: "C", ComposeFS: true}, SystemInfo{}, true},
+		{"systemd-boot", InstallConfig{StorageDrive: "C", Bootloader: "systemd-boot"}, SystemInfo{}, true},
+	}
+	for _, c := range cases {
+		err := replaceWindowsRefusal(c.cfg, c.si)
+		if (err != nil) != c.bad {
+			t.Errorf("%s: err=%v, want refusal=%v", c.name, err, c.bad)
+		}
+	}
+}

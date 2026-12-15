@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 // installPolicy consumes observed facts and explicit platform gates. It owns
@@ -187,6 +188,9 @@ func (p installPolicy) validate(ctx context.Context, cfg InstallConfig) (Install
 		if !p.support.ReplaceWindowsOffered {
 			return InstallConfig{}, fmt.Errorf("replacing Windows is not offered in the %s yet", p.support.Channel)
 		}
+		if err := replaceWindowsRefusal(cfg, p.systemInfo()); err != nil {
+			return InstallConfig{}, err
+		}
 		if p.checkRoom == nil {
 			return InstallConfig{}, fmt.Errorf("replacing Windows is not available in this installer")
 		}
@@ -232,4 +236,33 @@ func (p installPolicy) gatePolicy(cfg InstallConfig) (InstallConfig, error) {
 		}
 	}
 	return m.gateInstall(cfg, catalog)
+}
+
+// replaceWindowsRefusal refuses "Replace Windows" for the cases no E2E has
+// carried through every stage yet (#35). The proven cases: an unencrypted
+// C: that holds root.disk, or a BitLocker C: (fully encrypted) with
+// root.disk on another, unencrypted drive (#232); in both, an unencrypted
+// Linux root and an ostree image on GRUB. Stage 3 itself refuses a composefs
+// system; refusing here keeps a person from giving up space for a move that
+// cannot happen.
+func replaceWindowsRefusal(cfg InstallConfig, si SystemInfo) error {
+	const later = "Replacing Windows is not available yet %s. You can still install Linux beside Windows."
+	onC := cfg.StorageDrive == "" || strings.EqualFold(strings.TrimSuffix(cfg.StorageDrive, ":"), "C")
+	switch {
+	case si.BitLockerOn && si.BitLockerState != "on":
+		return fmt.Errorf(later, "while Windows is still changing the encryption of drive C:")
+	case si.BitLockerOn && onC:
+		// A BitLocker C: keeps Linux on an unencrypted drive (#61); Linux
+		// cannot start from a file inside the encrypted C:.
+		return fmt.Errorf(later, "when Linux is stored on the BitLocker drive C:")
+	case !si.BitLockerOn && !onC:
+		// Proven only for BitLocker (#232), where Linux must be stored
+		// elsewhere.
+		return fmt.Errorf(later, "when Linux is stored on a drive other than C:")
+	case cfg.Encryption != "" && cfg.Encryption != "none":
+		return fmt.Errorf(later, "with an encrypted Linux system")
+	case cfg.ComposeFS || cfg.Bootloader == "systemd-boot":
+		return fmt.Errorf(later, "for this system image")
+	}
+	return nil
 }

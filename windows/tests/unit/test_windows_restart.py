@@ -85,13 +85,25 @@ qga_call() {{
         self.assertEqual(calls.splitlines().count('restart'),1)
         self.assertEqual(count,4)
 
-    def test_baseline_retries_stop_after_sixty_seconds_without_a_request(self):
+    def test_boot_observation_allows_a_busy_guest_more_than_five_seconds(self):
+        body='''t=$(dirname "$CLOCK")/timeout
+qga_call() { printf '%s' "$WOOTC_QGA_CALL_TIMEOUT" > "$t"; printf '%s' "$BEFORE"; }
+qga_windows_boot_observe 60 >/dev/null
+cat "$t"'''
+        result,_,_=self.shell(body)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout.strip(),'15')
+        result,_,_=self.shell(body.replace('qga_windows_boot_observe 60','qga_windows_boot_observe 3'))
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout.strip(),'3')
+
+    def test_baseline_retries_stop_after_three_minutes_without_a_request(self):
         result,calls,count=self.shell('qga_restart_windows test 600; echo COMPLETED; cat "$CLOCK"',BASELINE_MISSES='1000')
         self.assertNotEqual(result.returncode,0)
         self.assertNotIn('COMPLETED',result.stdout)
         self.assertIn('baseline is unknown',result.stdout)
         self.assertNotIn('restart',calls)
-        self.assertEqual(count,12)
+        self.assertEqual(count,36)
 
     def test_failed_new_boot_token_command_never_establishes_return(self):
         result,calls,count=self.shell('qga_restart_windows test 1; echo COMPLETED',AFTER_RC='7')
