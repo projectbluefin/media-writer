@@ -2,11 +2,12 @@
 
 ## Fork scope
 
-This fork (`projectbluefin/media-writer`) installs **Bluefin Dakota**
-(`ghcr.io/projectbluefin/dakota*`) on Windows and Linux only. It does **not**
-support `ghcr.io/ublue-os/*`, TunaOS, or other images, does **not** support
-Macs or macOS, and does **not** use Anaconda. Root [`../AGENTS.md`](../AGENTS.md)
-fork-scope rules override any upstream notes in this file.
+This fork (`projectbluefin/media-writer`) installs images from the shared,
+reviewed catalog (`catalog/catalog.json`) on Windows and Linux.
+**Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) is its own image. It
+does **not** support Macs or macOS, and does **not** use Anaconda. Root
+[`../AGENTS.md`](../AGENTS.md) fork-scope rules override any upstream notes in
+this file.
 
 Build a bootable **live ISO from any bootc image, entirely in the browser** —
 no server, no upload. The same engine CI uses

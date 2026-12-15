@@ -4,10 +4,10 @@
 
 This fork (`projectbluefin/media-writer`) has a strict scope:
 
-- **Bluefin Dakota only:** It installs **Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) only. It does not support TunaOS or other images as install targets. Universal Blue Bluefin images (`ghcr.io/ublue-os/bluefin*`) are supported as migration sources (for example in `bootc-migrate/.github/e2e-scenarios.yml`), but they are never the install target.
+- **Install targets come from the shared catalog:** The apps install images from the shared Migrate catalog ([`catalog/catalog.json`](catalog/catalog.json)). **Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) is the fork's own image. The catalog also offers reviewed TunaOS and Universal Blue images, for example `bonito-xfce` and `bazzite`. [`windows/app/catalog_sources_test.go`](windows/app/catalog_sources_test.go) pins the Windows offer set, so every addition needs a reviewed catalog change. Universal Blue Bluefin images (`ghcr.io/ublue-os/bluefin*`) work as migration sources, for example in `bootc-migrate/.github/e2e-scenarios.yml`. The catalog does not offer them as install targets.
 - **Windows and Linux only:** It supports Windows (`windows/`), Linux (`linux/`, `bootc-migrate/`), and the browser ISO builder (`iso-builder/`). **It does not support Macs or macOS** (neither Apple Silicon nor Intel Macs). Do not port upstream `macos/` PRs or add Mac features.
 - **No Anaconda:** Bluefin Dakota does not use Anaconda. Do not add or port Anaconda partition or btrfs layout tests or workarounds.
-- **No blind upstream ports:** Do not port `tuna-os/media-writer` PRs that add Macs, Anaconda, or non-Dakota images. [`docs/upstream-ports.md`](docs/upstream-ports.md) has the check and the port steps.
+- **No blind upstream ports:** Do not port `tuna-os/media-writer` PRs that add Macs or Anaconda. [`docs/upstream-ports.md`](docs/upstream-ports.md) has the check and the port steps.
 - **Rule order:** These fork-scope rules in root `AGENTS.md` always win over any upstream notes in subtree `AGENTS.md` files.
 
 Bluefin Media Writer is one repository for Bluefin Dakota on Windows and Linux:

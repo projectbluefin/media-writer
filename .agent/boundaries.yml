@@ -6,11 +6,13 @@ default_branch: main
 merge_strategy: merge_queue
 
 fork_scope:
-  supported_images:
+  # Install targets come from the shared Migrate catalog (catalog/catalog.json).
+  # Bluefin Dakota is the fork's own image. The Windows offer set is pinned by
+  # windows/app/catalog_sources_test.go; every addition needs a reviewed
+  # catalog change.
+  catalog: catalog/catalog.json
+  own_images:
     - "ghcr.io/projectbluefin/dakota*"
-  unsupported_images:
-    - "ghcr.io/ublue-os/*"
-    - "ghcr.io/tuna-os/*"
   supported_platforms:
     - windows
     - linux
@@ -95,8 +97,8 @@ prohibited_actions:
     rule: This fork does not support Macs or macOS (neither Apple Silicon nor Intel). Do not port upstream macos/ PRs or add Mac features.
     paths:
       - macos/**
-  - id: no_non_dakota_images
-    rule: This fork installs Bluefin Dakota (ghcr.io/projectbluefin/dakota*) only. Do not add, retarget, or port support for ghcr.io/ublue-os/* or other images.
+  - id: no_uncataloged_images
+    rule: Install targets must come from the shared catalog (catalog/catalog.json) through a reviewed offer-set change that windows/app/catalog_sources_test.go pins. Do not add image refs outside the catalog.
   - id: no_anaconda_work
     rule: Bluefin Dakota does not use Anaconda. Do not add or port Anaconda partition/btrfs layout tests or workarounds.
 

@@ -2,9 +2,11 @@
 
 ## Scope in this fork
 
-This fork (`projectbluefin/media-writer`) targets **Bluefin Dakota**
-(`ghcr.io/projectbluefin/dakota*`) on Windows and Linux only. Do not add or
-retarget `ghcr.io/ublue-os/*`, TunaOS, or `macos-arm64` entries in this fork.
+This fork (`projectbluefin/media-writer`) offers the reviewed images in this
+catalog on Windows and Linux. **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) is its own image. Every new offer needs a
+reviewed change pinned in `windows/app/catalog_sources_test.go`. Do not add
+`macos-arm64` entries in this fork.
 
 One catalog for the "Move this computer to Bluefin Dakota" mode of every Bluefin Media
 Writer app: one logical image per entry, offered per platform.

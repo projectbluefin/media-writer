@@ -1,9 +1,10 @@
 # Strategic dashboard
 
 With Bluefin Media Writer, you can write a USB installer or move a computer
-to Bluefin Dakota (`ghcr.io/projectbluefin/dakota*`) on Windows and Linux.
-This fork does not support `ublue-os/*` or other images, does not support
-Macs or macOS, and does not use Anaconda. Use this page to see how open work
+to a catalog image (`catalog/catalog.json`) on Windows and Linux.
+**Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) is the fork's own
+image. This fork does not support Macs or macOS, and does not
+use Anaconda. Use this page to see how open work
 serves those goals and to find the checks behind each change. The links show
 the current records in GitHub.
 

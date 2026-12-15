@@ -1,9 +1,10 @@
 # Bluefin Media Writer
 
-This fork installs **Bluefin Dakota** (`ghcr.io/projectbluefin/dakota*`) on
-Windows and Linux only, through the media writer, migration engine, and
-browser ISO builder. It does **not** install `ghcr.io/ublue-os/*` or other
-images, does **not** support Macs or macOS, and does **not** use Anaconda. It
+This fork installs images from the shared, reviewed catalog
+(`catalog/catalog.json`) on Windows and Linux, through the media writer,
+migration engine, and browser ISO builder. **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) is its own image. It does **not** support
+Macs or macOS, and does **not** use Anaconda. It
 can migrate existing `ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota.
 
 The apps have two modes:
@@ -83,9 +84,10 @@ secrets that sign the apps.
 
 ## Status
 
-- This fork supports Windows and Linux only for Bluefin Dakota
-  (`ghcr.io/projectbluefin/dakota*`). Macs (`macos/`), `ublue-os/*` install
-  targets, and Anaconda are not supported. The apps can migrate existing
+- This fork supports Windows and Linux only. It installs images from the
+  reviewed catalog (`catalog/catalog.json`); Bluefin Dakota
+  (`ghcr.io/projectbluefin/dakota*`) is its own image. Macs (`macos/`) and
+  Anaconda are not supported. The apps can migrate existing
   `ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota.
 - CI builds and tests the Linux Flatpak, the Windows setups, and the Windows MSI
   on their own runners.

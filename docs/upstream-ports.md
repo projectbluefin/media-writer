@@ -7,8 +7,9 @@ how to tell them apart, and how to port the rest.
 
 ## Scope
 
-This fork installs Bluefin Dakota on Windows and Linux. It does not support Macs
-or macOS, Anaconda, or other images. [`AGENTS.md`](../AGENTS.md) states the
+This fork installs Bluefin Dakota on Windows and Linux. Its shared catalog
+offers other reviewed images too. It does not support Macs or macOS or
+Anaconda. [`AGENTS.md`](../AGENTS.md) states the
 rules, and [`.agent/boundaries.yml`](../.agent/boundaries.yml) holds the same
 rules for a program.
 

@@ -2,10 +2,10 @@
 
 ## Fork scope
 
-This fork (`projectbluefin/media-writer`) installs **Bluefin Dakota**
-(`ghcr.io/projectbluefin/dakota*`) only. It does **not** support
-`ghcr.io/ublue-os/*`, TunaOS, or other images as install targets, does **not**
-support Macs or macOS, and does **not** use Anaconda. It can migrate existing
+This fork (`projectbluefin/media-writer`) installs images from the shared,
+reviewed catalog (`catalog/catalog.json`); **Bluefin Dakota**
+(`ghcr.io/projectbluefin/dakota*`) is its own image. It does **not** support
+Macs or macOS, and does **not** use Anaconda. It can migrate existing
 `ghcr.io/ublue-os/bluefin*` systems to Bluefin Dakota. Root
 [`../AGENTS.md`](../AGENTS.md) fork-scope rules override any upstream notes in
 this file.
