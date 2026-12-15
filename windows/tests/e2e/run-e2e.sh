@@ -4317,7 +4317,16 @@ done
 # The deploy can complete over the network after a bundle rejection, so a
 # green deploy alone says nothing about offline. Read the deployer's own lines.
 if [ "$OFFLINE" = true ]; then
-    OFFLINE_FINDINGS=$(wootc_offline_check_serial "$PTY" "$IMAGE_REF") && OFFLINE_OK=true || OFFLINE_OK=false
+    # The serial feed can lose the deployer's lines across the reboot back to
+    # Windows (run 48860901034 deployed offline in 8 minutes, yet the serial
+    # held none of them). deploy.sh's log() also writes every line to
+    # deployer.log on the guest, so read that too.
+    OFFLINE_PERSISTED="$STORAGE_DIR/offline-deployer.log"
+    : > "$OFFLINE_PERSISTED"
+    if _offline_root=$(guest_wootc_root); then
+        qga_safe_log "${_offline_root}\\wootc\\logs\\deployer.log" 2>/dev/null | tr -d '\r' > "$OFFLINE_PERSISTED" || true
+    fi
+    OFFLINE_FINDINGS=$(wootc_offline_check_serial "$PTY" "$IMAGE_REF" "$OFFLINE_PERSISTED") && OFFLINE_OK=true || OFFLINE_OK=false
     printf '%s\n' "$OFFLINE_FINDINGS" | sed 's/^/    offline: /'
     if [ "$OFFLINE_OK" = true ]; then
         product_pass offline-deploy "Offline: deployer installed $IMAGE_REF from the staged bundle with no network device"
