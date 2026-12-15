@@ -72,7 +72,7 @@ change.
 
 ## 4. Open the app
 
-At the end, the installer shows **Launch Bluefin Media Writer**, ticked.
+At the end, the installer shows the **Launch** check box for Bluefin Media Writer, ticked.
 Keep it ticked and click **Finish**. The app opens.
 
 Older releases close at the end and do not open the app. If no app opens,
