@@ -3,7 +3,7 @@ module github.com/tuna-os/iso-builder/native
 go 1.27.5
 
 require (
-	fyne.io/fyne/v2 v2.8.4
+	fyne.io/fyne/v2 v2.8.5
 	github.com/tuna-os/iso-builder/safedrives v0.0.0
 	github.com/tuna-os/tacklebox v0.2.0
 	golang.org/x/crypto v0.61.0
