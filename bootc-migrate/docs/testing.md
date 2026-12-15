@@ -411,8 +411,12 @@ The two jobs had been independent since the workflow began.
 GitHub accepted the fast checks even when E2E failed.
 
 The fix added `e2e-gate` to `required-checks` in `needs`.
-Every gate must feed into `required-checks`; branch protection cannot see a
+Every gate must feed into `required-checks`; the aggregate result cannot show a
 new job that this list omits.
+
+No ruleset enforces that result today. The only active ruleset, `Merge queue
+(main)`, lists no required status checks.
+Check the `required-checks` result on the head commit before you merge.
 The merge needed no revert: the other three cells verified the fix, including
 btrfs. The failed cell had the ENOSPC flake from the previous section.
 
@@ -434,8 +438,10 @@ btrfs. The failed cell had the ENOSPC flake from the previous section.
    then run new-gen fsck. This needs about 2 GB and no VM.
 2. Watch `cargo update --dry-run` nightly for new composefs-rs 0.x releases.
    NativeStore pins 0.7.
-3. After the stacked fleet lands, enable the merge queue on GitHub.
-   Use `required-checks` as the single required context; it accepts optional jobs that did not run.
+3. Run CI on the merge queue's temporary merge commit. `bootc-migrate-ci.yml`
+   has no `merge_group` trigger today. If `main` later needs a required status
+   check, use `required-checks` as the single context; it accepts optional jobs
+   that did not run.
 
 ## E2E input regressions
 

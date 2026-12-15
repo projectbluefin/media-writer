@@ -138,15 +138,16 @@ jobs:
           # would otherwise merge green (bootc-migrate#164).
           command: check advisories bans sources licenses
 
-  # Sentinel job for branch protection — set this as the single required check.
+  # Aggregate result for every gate. `main` has no required status checks today,
+  # so this is a single result to read, not an enforced merge gate. If a
+  # required context is added later, use this job as the single context.
   # Accepts 'skipped' so optional jobs never block a PR (e2e skips on fork PRs
   # and when KVM_E2E_ENABLED='false').
   #
   # e2e MUST be in this list. Its absence let PR #73 auto-merge despite a
   # failing E2E cell: required-checks passed on validate+cargo-deny alone
-  # while the E2E gate independently reported failure, and branch protection
-  # only watches this sentinel. required-checks is the merge gate, so every
-  # other gate must feed into it.
+  # while the E2E gate independently reported failure. Every gate must feed
+  # into required-checks, or the aggregate result omits it.
   required-checks:
     if: always()
     needs: [validate, cargo-deny, coverage, actionlint, e2e]
